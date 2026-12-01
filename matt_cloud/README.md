@@ -21,6 +21,7 @@ A trend cloud built from three moving averages, drawn on the price chart.
 
 | Setting | Default | Notes |
 |---|---|---|
+| Timeframe | Chart | Blank uses the chart's bars. A higher timeframe (e.g. 1 hour on a 5m chart) shows that timeframe's cloud from completed bars only, so it never repaints; it steps when each higher-timeframe bar closes. A lower timeframe than the chart is ignored. |
 | Short EMA length | 4 | Minimum 1 |
 | Lead EMA length | 20 | Minimum 1 |
 | K SMA length | 20 | Minimum 1 |
@@ -41,6 +42,7 @@ condition.
 
 ## Changes
 
+- 1.1.0: Timeframe setting for showing a higher-timeframe cloud on a lower-timeframe chart
 - 1.0.3: Stronger default colors, matching two 1.0.2 copies stacked on top
   of each other: lines and K-Lead cloud 25% transparent (was 50%), main
   cloud 64% (was 80%). Copies already on a chart keep their colors until
