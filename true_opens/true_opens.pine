@@ -1,0 +1,385 @@
+//@version=6
+indicator("True Opens 0.1.1", shorttitle="True Opens", overlay=true,
+          max_lines_count=100, max_labels_count=50)
+
+// Marks the true open of each Quarterly Theory cycle: the opening price of the
+// first candle of the cycle's second quarter (Q2). One line each for the year,
+// month, week, day and the Asia, London, NY AM and NY PM sessions. Each level is
+// read from its own timeframe's candle (weekly, 4h, 1h, 15m and 5m), appears when
+// that candle opens, and clears when a new cycle begins. All times are New York.
+
+// ===========================================================================
+// INPUTS
+// ===========================================================================
+string GEN = "General"
+string ses_mode = input.string("Keep until session returns", "Session Lines", options=["Keep until session returns","Current session only"], group=GEN, display=display.none,
+    tooltip="Keep until session returns: each session's line stays until that same session starts again, so up to four show. Current session only: a session's line clears when the next session starts.")
+int    lbl_off  = input.int(10, "Label Offset (bars)", minval=0, maxval=400, group=GEN, display=display.none,
+    tooltip="How far past the current bar the labels sit. Lines run to their labels.")
+bool   show_px  = input.bool(true, "Show Price in Label", group=GEN, display=display.none)
+bool   spread_on = input.bool(true, "Spread Overlapping Labels", group=GEN, display=display.none,
+    tooltip="Space out labels that sit closer than the spacing below, each joined to its own line by a short leader.")
+float  lbl_gap  = input.float(2.0, "Label Spacing (% of view)", minval=0, maxval=20, step=0.5, group=GEN, display=display.none,
+    tooltip="Roughly the height of one label, as a share of the chart's visible price range.")
+int    max_move = input.int(0, "Max Label Move (label heights)", minval=0, maxval=20, group=GEN, display=display.none,
+    tooltip="0 = no limit. A label that would have to move further than this stays on its own line instead.")
+bool   crowd_off = input.bool(false, "Skip Spread When Crowded", group=GEN, display=display.none,
+    tooltip="When more labels are in view than fit at the Label Spacing, leave every label on its own line.")
+
+string G_YR = "True Yearly Open"
+bool   yr_on   = input.bool(true, "Show", group=G_YR, display=display.none,
+    tooltip="The open of the weekly candle for the first full week of April. Clears when the new year's first full week opens.")
+color  yr_lcol = input.color(#000000, "Line", group=G_YR, display=display.none, inline="yr1")
+string yr_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_YR, display=display.none, inline="yr1")
+int    yr_lw   = input.int(2, "", minval=1, maxval=10, group=G_YR, display=display.none, inline="yr1")
+color  yr_tcol = input.color(#000000, "Text", group=G_YR, display=display.none, inline="yr2")
+string yr_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_YR, display=display.none, inline="yr2")
+string yr_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_YR, display=display.none, inline="yr2")
+bool   yr_tb   = input.bool(true, "Bold", group=G_YR, display=display.none, inline="yr2")
+bool   yr_date = input.bool(false, "Date", group=G_YR, display=display.none, inline="yr3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   yr_abbr = input.bool(false, "Abbreviate (TYO)", group=G_YR, display=display.none, inline="yr3")
+
+string G_MO = "True Monthly Open"
+bool   mo_on   = input.bool(true, "Show", group=G_MO, display=display.none,
+    tooltip="The open of the 4-hour candle on Sunday 18:00 of the month's second full week. Weeks that open in the previous month are distortion weeks and are not counted. Clears when the next month's first full week opens.")
+color  mo_lcol = input.color(#9C27B0, "Line", group=G_MO, display=display.none, inline="mo1")
+string mo_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_MO, display=display.none, inline="mo1")
+int    mo_lw   = input.int(2, "", minval=1, maxval=10, group=G_MO, display=display.none, inline="mo1")
+color  mo_tcol = input.color(#9C27B0, "Text", group=G_MO, display=display.none, inline="mo2")
+string mo_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_MO, display=display.none, inline="mo2")
+string mo_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_MO, display=display.none, inline="mo2")
+bool   mo_tb   = input.bool(true, "Bold", group=G_MO, display=display.none, inline="mo2")
+bool   mo_date = input.bool(false, "Date", group=G_MO, display=display.none, inline="mo3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   mo_abbr = input.bool(false, "Abbreviate (TMO)", group=G_MO, display=display.none, inline="mo3")
+
+string G_WK = "True Weekly Open"
+bool   wk_on   = input.bool(true, "Show", group=G_WK, display=display.none,
+    tooltip="The open of the Monday 18:00 1-hour candle. Clears when the new week opens on Sunday.")
+color  wk_lcol = input.color(#2962FF, "Line", group=G_WK, display=display.none, inline="wk1")
+string wk_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_WK, display=display.none, inline="wk1")
+int    wk_lw   = input.int(2, "", minval=1, maxval=10, group=G_WK, display=display.none, inline="wk1")
+color  wk_tcol = input.color(#2962FF, "Text", group=G_WK, display=display.none, inline="wk2")
+string wk_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_WK, display=display.none, inline="wk2")
+string wk_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_WK, display=display.none, inline="wk2")
+bool   wk_tb   = input.bool(true, "Bold", group=G_WK, display=display.none, inline="wk2")
+bool   wk_date = input.bool(false, "Date", group=G_WK, display=display.none, inline="wk3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   wk_abbr = input.bool(false, "Abbreviate (TWO)", group=G_WK, display=display.none, inline="wk3")
+
+string G_DY = "True Daily Open"
+bool   dy_on   = input.bool(true, "Show", group=G_DY, display=display.none,
+    tooltip="The open of the 00:00 15-minute candle. Clears when the new trading day opens at 18:00.")
+color  dy_lcol = input.color(#F23645, "Line", group=G_DY, display=display.none, inline="dy1")
+string dy_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_DY, display=display.none, inline="dy1")
+int    dy_lw   = input.int(2, "", minval=1, maxval=10, group=G_DY, display=display.none, inline="dy1")
+color  dy_tcol = input.color(#F23645, "Text", group=G_DY, display=display.none, inline="dy2")
+string dy_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_DY, display=display.none, inline="dy2")
+string dy_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_DY, display=display.none, inline="dy2")
+bool   dy_tb   = input.bool(true, "Bold", group=G_DY, display=display.none, inline="dy2")
+bool   dy_date = input.bool(false, "Date", group=G_DY, display=display.none, inline="dy3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   dy_abbr = input.bool(false, "Abbreviate (TDO)", group=G_DY, display=display.none, inline="dy3")
+
+string G_AS = "True Asia Open"
+bool   as_on   = input.bool(true, "Show", group=G_AS, display=display.none,
+    tooltip="The open of the 19:30 5-minute candle (Asia session 18:00-00:00).")
+color  as_lcol = input.color(#FF9800, "Line", group=G_AS, display=display.none, inline="as1")
+string as_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_AS, display=display.none, inline="as1")
+int    as_lw   = input.int(1, "", minval=1, maxval=10, group=G_AS, display=display.none, inline="as1")
+color  as_tcol = input.color(#FF9800, "Text", group=G_AS, display=display.none, inline="as2")
+string as_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_AS, display=display.none, inline="as2")
+string as_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_AS, display=display.none, inline="as2")
+bool   as_tb   = input.bool(true, "Bold", group=G_AS, display=display.none, inline="as2")
+bool   as_date = input.bool(false, "Date", group=G_AS, display=display.none, inline="as3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   as_abbr = input.bool(false, "Abbreviate (TAO)", group=G_AS, display=display.none, inline="as3")
+
+string G_LN = "True London Open"
+bool   ln_on   = input.bool(true, "Show", group=G_LN, display=display.none,
+    tooltip="The open of the 01:30 5-minute candle (London session 00:00-06:00).")
+color  ln_lcol = input.color(#03A9F4, "Line", group=G_LN, display=display.none, inline="ln1")
+string ln_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_LN, display=display.none, inline="ln1")
+int    ln_lw   = input.int(1, "", minval=1, maxval=10, group=G_LN, display=display.none, inline="ln1")
+color  ln_tcol = input.color(#03A9F4, "Text", group=G_LN, display=display.none, inline="ln2")
+string ln_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_LN, display=display.none, inline="ln2")
+string ln_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_LN, display=display.none, inline="ln2")
+bool   ln_tb   = input.bool(true, "Bold", group=G_LN, display=display.none, inline="ln2")
+bool   ln_date = input.bool(false, "Date", group=G_LN, display=display.none, inline="ln3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   ln_abbr = input.bool(false, "Abbreviate (TLO)", group=G_LN, display=display.none, inline="ln3")
+
+string G_AM = "True NY AM Open"
+bool   am_on   = input.bool(true, "Show", group=G_AM, display=display.none,
+    tooltip="The open of the 07:30 5-minute candle (NY AM session 06:00-12:00).")
+color  am_lcol = input.color(#4CAF50, "Line", group=G_AM, display=display.none, inline="am1")
+string am_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_AM, display=display.none, inline="am1")
+int    am_lw   = input.int(1, "", minval=1, maxval=10, group=G_AM, display=display.none, inline="am1")
+color  am_tcol = input.color(#4CAF50, "Text", group=G_AM, display=display.none, inline="am2")
+string am_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_AM, display=display.none, inline="am2")
+string am_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_AM, display=display.none, inline="am2")
+bool   am_tb   = input.bool(true, "Bold", group=G_AM, display=display.none, inline="am2")
+bool   am_date = input.bool(false, "Date", group=G_AM, display=display.none, inline="am3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   am_abbr = input.bool(false, "Abbreviate (TAMO)", group=G_AM, display=display.none, inline="am3")
+
+string G_PM = "True NY PM Open"
+bool   pm_on   = input.bool(true, "Show", group=G_PM, display=display.none,
+    tooltip="The open of the 13:30 5-minute candle (NY PM session 12:00-18:00).")
+color  pm_lcol = input.color(#009688, "Line", group=G_PM, display=display.none, inline="pm1")
+string pm_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_PM, display=display.none, inline="pm1")
+int    pm_lw   = input.int(1, "", minval=1, maxval=10, group=G_PM, display=display.none, inline="pm1")
+color  pm_tcol = input.color(#009688, "Text", group=G_PM, display=display.none, inline="pm2")
+string pm_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_PM, display=display.none, inline="pm2")
+string pm_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_PM, display=display.none, inline="pm2")
+bool   pm_tb   = input.bool(true, "Bold", group=G_PM, display=display.none, inline="pm2")
+bool   pm_date = input.bool(false, "Date", group=G_PM, display=display.none, inline="pm3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   pm_abbr = input.bool(false, "Abbreviate (TPMO)", group=G_PM, display=display.none, inline="pm3")
+
+// ===========================================================================
+// CALENDAR (New York)
+// ===========================================================================
+const string TZ     = "America/New_York"
+const int    DAY_MS  = 86400000
+const int    HOUR_MS = 3600000
+
+// Noon on t's New York date, moved by a number of days. Noon is never skipped or
+// repeated by a clock change, so whole days can be added to it safely.
+noon(int t, int days = 0) =>
+    timestamp(TZ, year(t, TZ), month(t, TZ), dayofmonth(t, TZ), 12, 0, 0) + days * DAY_MS
+
+// A clock time on the New York date of a noon value
+at(int n, int h, int m = 0) =>
+    timestamp(TZ, year(n, TZ), month(n, TZ), dayofmonth(n, TZ), h, m, 0)
+
+// Latest time at or before t when the clock read h:00
+last_at(int t, int h) =>
+    int s = at(noon(t), h)
+    s > t ? at(noon(t, -1), h) : s
+
+// Noon on the Sunday that t's trading week opened. The week turns at 17:00 on
+// Sunday: futures print their first candle at 18:00, spot forex at 17:00.
+week_sun(int t) =>
+    int s = noon(t, 1 - dayofweek(t, TZ))
+    t < at(s, 17) ? noon(s, -7) : s
+
+// Noon on the first Sunday of a month. The week opening then is the month's first
+// full week (Q1). A week that opened before it is a distortion week (Q0).
+first_sun(int y, int m) =>
+    int n = timestamp(TZ, y, m, 1, 12, 0, 0)
+    noon(n, (8 - dayofweek(n, TZ)) % 7)
+
+// ===========================================================================
+// TRUE OPENS (each runs on its own timeframe's candles)
+// ===========================================================================
+// Holds the open of the first candle in Q2 (from q2 up to q3). Clears when the
+// cycle's start changes, on the first candle where begun is true.
+track(int cyc, int q2, int q3, bool begun = true) =>
+    var int   c = na
+    var float p = na
+    var int   t = na
+    if begun and (na(c) or c != cyc)
+        c := cyc
+        p := na
+        t := na
+    if na(p) and time >= q2 and time < q3
+        p := open
+        t := time
+    [p, t]
+
+yearly() =>
+    int y = year(week_sun(time), TZ)
+    track(first_sun(y, 1), at(first_sun(y, 4), 17), at(first_sun(y, 7), 17))
+
+monthly() =>
+    int s = week_sun(time)
+    int f = first_sun(year(s, TZ), month(s, TZ))
+    track(f, at(noon(f, 7), 17), at(noon(f, 14), 17))
+
+weekly() =>
+    int s = week_sun(time)
+    track(s, at(noon(s, 1), 18), at(noon(s, 2), 18))
+
+daily() =>
+    int s = last_at(time, 18)
+    track(s, at(noon(s, 1), 0), at(noon(s, 1), 6))
+
+// A six-hour session starting at h: Q2 is the second 90 minutes. A session only
+// begins on a candle inside it, so Friday's London, NY AM and NY PM levels stay up
+// on Sunday evening until those sessions trade again on Monday.
+session_open(int h) =>
+    int s = last_at(time, h)
+    track(s, at(noon(s), h + 1, 30), at(noon(s), h + 3), time < s + 6 * HOUR_MS)
+
+sessions() =>
+    [p0, t0] = session_open(18)
+    [p1, t1] = session_open(0)
+    [p2, t2] = session_open(6)
+    [p3, t3] = session_open(12)
+    [p0, t0, p1, t1, p2, t2, p3, t3, ((hour(time, TZ) + 6) % 24) / 6]
+
+// Opens and times of candles that have already opened, so reading them at the
+// candle's first moment is not look-ahead. On a chart above the source timeframe
+// the latest candle inside the chart bar is needed instead.
+string sym = chart.is_standard ? syminfo.tickerid : ticker.standard(syminfo.tickerid)
+int    cs  = timeframe.in_seconds()
+
+[yr_p, yr_t] = request.security(sym, "1W", yearly(), lookahead=cs > timeframe.in_seconds("1W") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[mo_p, mo_t] = request.security(sym, "240", monthly(), lookahead=cs > timeframe.in_seconds("240") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[wk_p, wk_t] = request.security(sym, "60", weekly(), lookahead=cs > timeframe.in_seconds("60") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[dy_p, dy_t] = request.security(sym, "15", daily(), lookahead=cs > timeframe.in_seconds("15") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[as_p, as_t, ln_p, ln_t, am_p, am_t, pm_p, pm_t, ses_now] = request.security(sym, "5", sessions(), lookahead=cs > timeframe.in_seconds("5") ? barmerge.lookahead_off : barmerge.lookahead_on)
+
+// Open time of the chart bar a level first appears on (the bar holding its candle)
+start_bar(int t) =>
+    var int x = na
+    if na(t)
+        x := na
+    else if na(t[1]) or t != t[1]
+        x := time
+    x
+
+int yr_x = start_bar(yr_t)
+int mo_x = start_bar(mo_t)
+int wk_x = start_bar(wk_t)
+int dy_x = start_bar(dy_t)
+int as_x = start_bar(as_t)
+int ln_x = start_bar(ln_t)
+int am_x = start_bar(am_t)
+int pm_x = start_bar(pm_t)
+
+// ===========================================================================
+// DRAWING
+// ===========================================================================
+type Mark
+    float  price
+    int    x
+    string txt
+    color  lcol
+    string lsty
+    int    lw
+    color  tcol
+    string tsz
+    string tpos
+    bool   bold
+
+f_style(string s) =>
+    switch s
+        "Dashed" => line.style_dashed
+        "Dotted" => line.style_dotted
+        =>          line.style_solid
+
+f_size(string s) =>
+    switch s
+        "Tiny"   => size.tiny
+        "Normal" => size.normal
+        "Large"  => size.large
+        =>          size.small
+
+f_place(string s) =>
+    switch s
+        "Top"    => label.style_label_lower_left
+        "Bottom" => label.style_label_upper_left
+        =>          label.style_label_left
+
+var array<line>  lns   = array.new<line>()
+var array<label> lbs   = array.new<label>()
+var array<Mark>  marks = array.new<Mark>()
+
+add(bool on, float p, int t, int x, string name, bool dated, color lcol, string lsty, int lw, color tcol, string tsz, string tpos, bool bold, int ses = -1) =>
+    bool hidden = ses >= 0 and ses_mode == "Current session only" and ses != int(ses_now)
+    if on and not na(p) and not hidden
+        string txt = name + (dated ? " " + str.format_time(t, "MM/dd", TZ) : "") + (show_px ? " (" + str.tostring(p, format.mintick) + ")" : "")
+        marks.push(Mark.new(p, x, txt, lcol, lsty, lw, tcol, tsz, tpos, bold))
+
+// Visible price range, for the label spacing
+var float vis_hi = na
+var float vis_lo = na
+if time >= chart.left_visible_bar_time and time <= chart.right_visible_bar_time
+    vis_hi := na(vis_hi) ? high : math.max(vis_hi, high)
+    vis_lo := na(vis_lo) ? low : math.min(vis_lo, low)
+
+if barstate.islast
+    while lns.size() > 0
+        lns.pop().delete()
+    while lbs.size() > 0
+        lbs.pop().delete()
+    marks.clear()
+    add(yr_on, yr_p, yr_t, yr_x, yr_abbr ? "TYO" : "True Yearly Open", yr_date, yr_lcol, yr_lsty, yr_lw, yr_tcol, yr_tsz, yr_tpos, yr_tb)
+    add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
+    add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
+    add(dy_on, dy_p, dy_t, dy_x, dy_abbr ? "TDO" : "True Daily Open", dy_date, dy_lcol, dy_lsty, dy_lw, dy_tcol, dy_tsz, dy_tpos, dy_tb)
+    add(as_on, as_p, as_t, as_x, as_abbr ? "TAO" : "True Asia Open", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
+    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TLO" : "True London Open", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
+    add(am_on, am_p, am_t, am_x, am_abbr ? "TAMO" : "True NY AM Open", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
+    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TPMO" : "True NY PM Open", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
+
+    int n = marks.size()
+    if n > 0
+        float view = nz(vis_hi - vis_lo)
+        float gap  = math.max(view * lbl_gap / 100, syminfo.mintick / 2)
+
+        // Highest price first; equal prices keep the longer cycle on top
+        array<int> ord = array.new<int>()
+        for i = 0 to n - 1
+            int k = 0
+            while k < ord.size() and marks.get(ord.get(math.min(k, ord.size() - 1))).price >= marks.get(i).price
+                k += 1
+            ord.insert(k, i)
+
+        // Label heights: push each label down to clear the one above, then shift
+        // every touching group so it is centred on its own prices
+        array<float> ys = array.new<float>()
+        for i in ord
+            ys.push(marks.get(i).price)
+        int seen = 0
+        for y in ys
+            if y >= vis_lo and y <= vis_hi
+                seen += 1
+        if spread_on and n > 1 and not (crowd_off and seen * gap > view)
+            array<float> mid  = array.new<float>()   // centre of each group
+            array<int>   cnt  = array.new<int>()     // labels in each group
+            for y in ys
+                mid.push(y)
+                cnt.push(1)
+                bool again = mid.size() > 1
+                while again
+                    int   m  = mid.size()
+                    float c1 = mid.get(m - 2)
+                    float c2 = mid.get(m - 1)
+                    int   n1 = cnt.get(m - 2)
+                    int   n2 = cnt.get(m - 1)
+                    if c1 - c2 < (n1 + n2) * gap / 2
+                        mid.pop()
+                        cnt.pop()
+                        mid.set(m - 2, (c1 * n1 + c2 * n2) / (n1 + n2))
+                        cnt.set(m - 2, n1 + n2)
+                        again := m > 2
+                    else
+                        again := false
+            int j = 0
+            for g = 0 to mid.size() - 1
+                int size = cnt.get(g)
+                for r = 0 to size - 1
+                    float y = mid.get(g) + ((size - 1) / 2.0 - r) * gap
+                    if max_move == 0 or math.abs(y - ys.get(j)) <= max_move * gap
+                        ys.set(j, y)
+                    j += 1
+
+        // Up to the current bar lines are placed by time, so a level can start any
+        // distance back. Past it they are placed by bar count.
+        int x_lbl = bar_index + lbl_off
+        int x_ldr = bar_index + math.max(lbl_off - 3, 0)
+        for j = 0 to n - 1
+            Mark  m     = marks.get(ord.get(j))
+            float y     = ys.get(j)
+            bool  moved = math.abs(y - m.price) > gap / 100
+            if m.x < time
+                lns.push(line.new(m.x, m.price, time, m.price, xloc=xloc.bar_time, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lns.push(line.new(bar_index, m.price, moved ? x_ldr : x_lbl, m.price, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            if moved
+                lns.push(line.new(x_ldr, m.price, x_lbl, y, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lbs.push(label.new(x_lbl, y, m.txt, style=f_place(m.tpos), color=color.new(color.white, 100), textcolor=m.tcol,
+                               size=f_size(m.tsz), textalign=text.align_left, text_formatting=m.bold ? text.format_bold : text.format_none))
