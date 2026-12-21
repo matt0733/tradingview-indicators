@@ -13,9 +13,9 @@ level, so at most eight on the chart. All times are New York.
 | True Weekly Open | `TWO` | 1-hour, Monday 18:00 | Sunday 18:00 |
 | True Daily Open | `TDO` | 15-minute, 00:00 | 18:00 |
 | True Asia Open | `TAO` | 5-minute, 19:30 | 18:00 |
-| True London Open | `TLO` | 5-minute, 01:30 | 00:00 |
-| True NY AM Open | `TAMO` | 5-minute, 07:30 | 06:00 |
-| True NY PM Open | `TPMO` | 5-minute, 13:30 | 12:00 |
+| True London Open | `TLO` | 5-minute, 01:30 | 18:00 |
+| True NY AM Open | `TAMO` | 5-minute, 07:30 | 18:00 |
+| True NY PM Open | `TPMO` | 5-minute, 13:30 | 18:00 |
 
 A level appears as soon as its candle opens. Between clearing and the next true
 open it has no line: no yearly line from January to early April, for example, and
@@ -26,8 +26,10 @@ counted, even when Monday is the 1st. The month's first full week is the first o
 whose Sunday open falls inside it. The old monthly and yearly levels stay up
 through a distortion week.
 
-**Weekends.** London, NY AM and NY PM clear when that session next trades, so
-Friday's lines stay up on Sunday evening and clear as each session starts on Monday.
+**Sessions.** All four session lines belong to the trading day, which opens at
+18:00. They clear together at 18:00, and each comes back at its own true open:
+Asia at 19:30, London at 01:30, NY AM at 07:30 and NY PM at 13:30. Friday's lines
+clear at Sunday's 18:00 open.
 
 **Crypto and other 24/7 markets.** The week turns at Sunday 17:00, so the weekly
 line clears at 17:00 instead of 18:00 (BTCUSDT.P, Dec 20, 2026). Crypto candles
@@ -47,7 +49,7 @@ larger candles the line starts at the candle containing the open.
 
 | General | Default | |
 |---|---|---|
-| Session Lines | Keep until session returns | Or **Current session only**: a session's line clears when the next session starts |
+| Session Lines | Whole trading day | Or **Current session only**: a session's line clears when the next session starts |
 | Label Offset (bars) | 10 | How far past the current bar the labels sit |
 | Show Price in Label | On | |
 | Spread Overlapping Labels | On | Spaces out labels that are too close, joined to their lines by leaders |
@@ -72,6 +74,7 @@ Abbreviate.
   charts and lower gave the exact price at once. Starting replay partway
   through a 1-hour or 4-hour candle can also leave that candle's session blank, or
   still showing the previous day's line (gold, Nov 28, 2025 at 13:40).
-- **A session with no trades at all** never starts, so the line from the last one
-  stays up. On Nov 28, 2025 there are no candles from late evening until 08:30, and
-  the Nov 27 London line stayed.
+- **A gap in trading** shows as a missing or late level. On Nov 28, 2025 MNQ has
+  no candles from 21:40 the evening before until 08:30, so that day has no daily or
+  London line, and the NY AM line uses the 08:30 candle, the first one in its
+  07:30-09:00 window.

@@ -1,5 +1,5 @@
 //@version=6
-indicator("True Opens 0.1.1", shorttitle="True Opens", overlay=true,
+indicator("True Opens 0.2.0", shorttitle="True Opens", overlay=true,
           max_lines_count=100, max_labels_count=50)
 
 // Marks the true open of each Quarterly Theory cycle: the opening price of the
@@ -12,8 +12,8 @@ indicator("True Opens 0.1.1", shorttitle="True Opens", overlay=true,
 // INPUTS
 // ===========================================================================
 string GEN = "General"
-string ses_mode = input.string("Keep until session returns", "Session Lines", options=["Keep until session returns","Current session only"], group=GEN, display=display.none,
-    tooltip="Keep until session returns: each session's line stays until that same session starts again, so up to four show. Current session only: a session's line clears when the next session starts.")
+string ses_mode = input.string("Whole trading day", "Session Lines", options=["Whole trading day","Current session only"], group=GEN, display=display.none,
+    tooltip="Whole trading day: each session's line stays until the new trading day opens at 18:00, so up to four show. Current session only: a session's line clears when the next session starts.")
 int    lbl_off  = input.int(10, "Label Offset (bars)", minval=0, maxval=400, group=GEN, display=display.none,
     tooltip="How far past the current bar the labels sit. Lines run to their labels.")
 bool   show_px  = input.bool(true, "Show Price in Label", group=GEN, display=display.none)
@@ -206,18 +206,20 @@ daily() =>
     int s = last_at(time, 18)
     track(s, at(noon(s, 1), 0), at(noon(s, 1), 6))
 
-// A six-hour session starting at h: Q2 is the second 90 minutes. A session only
-// begins on a candle inside it, so Friday's London, NY AM and NY PM levels stay up
-// on Sunday evening until those sessions trade again on Monday.
-session_open(int h) =>
-    int s = last_at(time, h)
-    track(s, at(noon(s), h + 1, 30), at(noon(s), h + 3), time < s + 6 * HOUR_MS)
+// A six-hour session starting h hours into the trading day d (18:00): Q2 is the
+// second 90 minutes. All four clear together when the new trading day opens, so
+// Friday's levels are gone at Sunday's 18:00 open.
+// Clock times, not fixed offsets, so a daylight saving change overnight is handled.
+session_open(int d, int h) =>
+    int n = h == 18 ? noon(d) : noon(d, 1)
+    track(d, at(n, h + 1, 30), at(n, (h + 3) % 24))
 
 sessions() =>
-    [p0, t0] = session_open(18)
-    [p1, t1] = session_open(0)
-    [p2, t2] = session_open(6)
-    [p3, t3] = session_open(12)
+    int d = last_at(time, 18)
+    [p0, t0] = session_open(d, 18)
+    [p1, t1] = session_open(d, 0)
+    [p2, t2] = session_open(d, 6)
+    [p3, t3] = session_open(d, 12)
     [p0, t0, p1, t1, p2, t2, p3, t3, ((hour(time, TZ) + 6) % 24) / 6]
 
 // Opens and times of candles that have already opened, so reading them at the
