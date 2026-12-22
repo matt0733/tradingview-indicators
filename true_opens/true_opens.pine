@@ -1,5 +1,5 @@
 //@version=6
-indicator("True Opens 0.2.0", shorttitle="True Opens", overlay=true,
+indicator("True Opens 0.2.1", shorttitle="True Opens", overlay=true,
           max_lines_count=100, max_labels_count=50)
 
 // Marks the true open of each Quarterly Theory cycle: the opening price of the
@@ -82,7 +82,7 @@ bool   dy_date = input.bool(false, "Date", group=G_DY, display=display.none, inl
     tooltip="Append the date of the open to the label, as MM/DD.")
 bool   dy_abbr = input.bool(false, "Abbreviate (TDO)", group=G_DY, display=display.none, inline="dy3")
 
-string G_AS = "True Asia Open"
+string G_AS = "True Session Open - Asia"
 bool   as_on   = input.bool(true, "Show", group=G_AS, display=display.none,
     tooltip="The open of the 19:30 5-minute candle (Asia session 18:00-00:00).")
 color  as_lcol = input.color(#FF9800, "Line", group=G_AS, display=display.none, inline="as1")
@@ -94,9 +94,9 @@ string as_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], g
 bool   as_tb   = input.bool(true, "Bold", group=G_AS, display=display.none, inline="as2")
 bool   as_date = input.bool(false, "Date", group=G_AS, display=display.none, inline="as3",
     tooltip="Append the date of the open to the label, as MM/DD.")
-bool   as_abbr = input.bool(false, "Abbreviate (TAO)", group=G_AS, display=display.none, inline="as3")
+bool   as_abbr = input.bool(false, "Abbreviate (TSO - Asia)", group=G_AS, display=display.none, inline="as3")
 
-string G_LN = "True London Open"
+string G_LN = "True Session Open - London"
 bool   ln_on   = input.bool(true, "Show", group=G_LN, display=display.none,
     tooltip="The open of the 01:30 5-minute candle (London session 00:00-06:00).")
 color  ln_lcol = input.color(#03A9F4, "Line", group=G_LN, display=display.none, inline="ln1")
@@ -108,9 +108,9 @@ string ln_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], g
 bool   ln_tb   = input.bool(true, "Bold", group=G_LN, display=display.none, inline="ln2")
 bool   ln_date = input.bool(false, "Date", group=G_LN, display=display.none, inline="ln3",
     tooltip="Append the date of the open to the label, as MM/DD.")
-bool   ln_abbr = input.bool(false, "Abbreviate (TLO)", group=G_LN, display=display.none, inline="ln3")
+bool   ln_abbr = input.bool(false, "Abbreviate (TSO - London)", group=G_LN, display=display.none, inline="ln3")
 
-string G_AM = "True NY AM Open"
+string G_AM = "True Session Open - NY AM"
 bool   am_on   = input.bool(true, "Show", group=G_AM, display=display.none,
     tooltip="The open of the 07:30 5-minute candle (NY AM session 06:00-12:00).")
 color  am_lcol = input.color(#4CAF50, "Line", group=G_AM, display=display.none, inline="am1")
@@ -122,9 +122,9 @@ string am_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], g
 bool   am_tb   = input.bool(true, "Bold", group=G_AM, display=display.none, inline="am2")
 bool   am_date = input.bool(false, "Date", group=G_AM, display=display.none, inline="am3",
     tooltip="Append the date of the open to the label, as MM/DD.")
-bool   am_abbr = input.bool(false, "Abbreviate (TAMO)", group=G_AM, display=display.none, inline="am3")
+bool   am_abbr = input.bool(false, "Abbreviate (TSO - NY AM)", group=G_AM, display=display.none, inline="am3")
 
-string G_PM = "True NY PM Open"
+string G_PM = "True Session Open - NY PM"
 bool   pm_on   = input.bool(true, "Show", group=G_PM, display=display.none,
     tooltip="The open of the 13:30 5-minute candle (NY PM session 12:00-18:00).")
 color  pm_lcol = input.color(#009688, "Line", group=G_PM, display=display.none, inline="pm1")
@@ -136,7 +136,7 @@ string pm_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], g
 bool   pm_tb   = input.bool(true, "Bold", group=G_PM, display=display.none, inline="pm2")
 bool   pm_date = input.bool(false, "Date", group=G_PM, display=display.none, inline="pm3",
     tooltip="Append the date of the open to the label, as MM/DD.")
-bool   pm_abbr = input.bool(false, "Abbreviate (TPMO)", group=G_PM, display=display.none, inline="pm3")
+bool   pm_abbr = input.bool(false, "Abbreviate (TSO - NY PM)", group=G_PM, display=display.none, inline="pm3")
 
 // ===========================================================================
 // CALENDAR (New York)
@@ -313,10 +313,10 @@ if barstate.islast
     add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
     add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
     add(dy_on, dy_p, dy_t, dy_x, dy_abbr ? "TDO" : "True Daily Open", dy_date, dy_lcol, dy_lsty, dy_lw, dy_tcol, dy_tsz, dy_tpos, dy_tb)
-    add(as_on, as_p, as_t, as_x, as_abbr ? "TAO" : "True Asia Open", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
-    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TLO" : "True London Open", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
-    add(am_on, am_p, am_t, am_x, am_abbr ? "TAMO" : "True NY AM Open", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
-    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TPMO" : "True NY PM Open", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
+    add(as_on, as_p, as_t, as_x, as_abbr ? "TSO - Asia" : "True Session Open - Asia", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
+    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TSO - London" : "True Session Open - London", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
+    add(am_on, am_p, am_t, am_x, am_abbr ? "TSO - NY AM" : "True Session Open - NY AM", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
+    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TSO - NY PM" : "True Session Open - NY PM", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
 
     int n = marks.size()
     if n > 0

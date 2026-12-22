@@ -12,10 +12,10 @@ level, so at most eight on the chart. All times are New York.
 | True Monthly Open | `TMO` | 4-hour, Sunday 18:00 of the second full week | Sunday 18:00, next month's first full week |
 | True Weekly Open | `TWO` | 1-hour, Monday 18:00 | Sunday 18:00 |
 | True Daily Open | `TDO` | 15-minute, 00:00 | 18:00 |
-| True Asia Open | `TAO` | 5-minute, 19:30 | 18:00 |
-| True London Open | `TLO` | 5-minute, 01:30 | 18:00 |
-| True NY AM Open | `TAMO` | 5-minute, 07:30 | 18:00 |
-| True NY PM Open | `TPMO` | 5-minute, 13:30 | 18:00 |
+| True Session Open - Asia | `TSO - Asia` | 5-minute, 19:30 | 18:00 |
+| True Session Open - London | `TSO - London` | 5-minute, 01:30 | 18:00 |
+| True Session Open - NY AM | `TSO - NY AM` | 5-minute, 07:30 | 18:00 |
+| True Session Open - NY PM | `TSO - NY PM` | 5-minute, 13:30 | 18:00 |
 
 A level appears as soon as its candle opens. Between clearing and the next true
 open it has no line: no yearly line from January to early April, for example, and
