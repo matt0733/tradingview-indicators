@@ -11,7 +11,7 @@ level, so at most eight on the chart. All times are New York.
 | True Yearly Open | `TYO` | Weekly, first full week of April | Sunday 18:00, first full week of January |
 | True Monthly Open | `TMO` | 4-hour, Sunday 18:00 of the second full week | Sunday 18:00, next month's first full week |
 | True Weekly Open | `TWO` | 1-hour, Monday 18:00 | Sunday 18:00 |
-| True Daily Open | `TDO` | 15-minute, 00:00 | 18:00 |
+| True Day Open | `TDO` | 15-minute, 00:00 | 18:00 |
 | True Session Open - Asia | `TSO - Asia` | 5-minute, 19:30 | 18:00 |
 | True Session Open - London | `TSO - London` | 5-minute, 01:30 | 18:00 |
 | True Session Open - NY AM | `TSO - NY AM` | 5-minute, 07:30 | 18:00 |
@@ -51,7 +51,7 @@ larger candles the line starts at the candle containing the open.
 |---|---|---|
 | Session Lines | Whole trading day | Or **Current session only**: a session's line clears when the next session starts |
 | Label Offset (bars) | 10 | How far past the current bar the labels sit |
-| Show Price in Label | On | |
+| Show Price in Label | Off | |
 | Spread Overlapping Labels | On | Spaces out labels that are too close, joined to their lines by leaders |
 | Label Spacing (% of view) | 2.0 | Roughly one label's height |
 | Max Label Move | 0 | In label heights; 0 = no limit |
@@ -59,7 +59,9 @@ larger candles the line starts at the candle containing the open.
 
 Each level has its own Show switch, line color, type and width, text color, size,
 placement (Top, Middle, Bottom) and bold, plus Date (adds the date of the open) and
-Abbreviate.
+Abbreviate (on by default). The day level also has **Add "Midnight Open" to Label**
+(on by default): "TDO / Midnight Open", or "True Day Open / Midnight Open" when
+Abbreviate is off.
 
 ## Notes
 
