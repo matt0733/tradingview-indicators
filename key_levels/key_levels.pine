@@ -1,903 +1,740 @@
 //@version=6
-indicator("Key Levels 1.16.0", shorttitle="Key Levels", overlay=true,
-          max_lines_count=500, max_labels_count=500)
+indicator("Key Levels 2.0.2", shorttitle="Key Levels", overlay=true,
+          max_lines_count=200, max_labels_count=100)
+
+// Two separate sets of levels in one indicator:
+//   Key Levels - previous months', week's and days' highs and lows. The price comes
+//     from the monthly, weekly or daily candle, and the line starts on the chart's
+//     own candle that made it, so it is as exact as the chart's timeframe allows.
+//   True Opens - the opening price of the first candle of each Quarterly Theory
+//     cycle's second quarter (Q2), read from its own timeframe's candle.
+// Only completed periods and candles that have already opened are used, so nothing
+// looks ahead in Bar Replay. All times are New York.
 
 // ===========================================================================
-// INPUTS - GENERAL
+// INPUTS - GENERAL (applies to every level)
 // ===========================================================================
 string GEN = "General"
-int    lbl_off  = input.int(10, "Label Offset (bars)", minval=0, maxval=500, group=GEN, display=display.none,
-    tooltip="How far past the current bar the labels sit. Untaken lines run to their label. To sit after Opening Gaps' labels, use its Extend Right plus about 15 (the width of its text at normal zoom).")
-bool   show_px  = input.bool(true, "Show Price in Label", group=GEN, display=display.none)
+int    lbl_off  = input.int(10, "Label Offset (bars)", minval=0, maxval=400, group=GEN, display=display.none,
+    tooltip="How far past the current bar the labels sit. Lines run to their labels.")
+bool   show_px  = input.bool(false, "Show Price in Label", group=GEN, display=display.none)
+bool   spread_on = input.bool(true, "Spread Overlapping Labels", group=GEN, display=display.none,
+    tooltip="Space out labels that sit closer than the spacing below, each joined to its own line by a short leader.")
 float  lbl_gap  = input.float(2.0, "Label Spacing (% of view)", minval=0, maxval=20, step=0.5, group=GEN, display=display.none,
-    tooltip="Roughly the height of one label, as a share of the chart's visible price range. Labels closer together than this are spaced out evenly around their prices, each joined to its own line by a short leader. The visible range is re-measured as you zoom and scroll. Raise it if labels still touch, lower it if they spread out when they don't need to.")
+    tooltip="Roughly the height of one label, as a share of the chart's visible price range.")
+int    max_move = input.int(0, "Max Label Move (label heights)", minval=0, maxval=20, group=GEN, display=display.none,
+    tooltip="0 = no limit. A label that would have to move further than this stays on its own line instead.")
+bool   crowd_off = input.bool(false, "Skip Spread When Crowded", group=GEN, display=display.none,
+    tooltip="When more labels are in view than fit at the Label Spacing, leave every label on its own line.")
 
 // ===========================================================================
-// INPUTS - LEVELS
+// INPUTS - KEY LEVELS
 // ===========================================================================
-string GM = "Monthly"
-bool   m_on   = input.bool(true, "Monthly", group=GM, display=display.none, inline="m0")
-int    m_keep = input.int(3, "Show Last:", minval=1, maxval=12, group=GM, display=display.none, inline="m0",
-    tooltip="Highs and lows of the last completed months, labelled by month and year, e.g. 'September 2026 Monthly High'. Shown on every timeframe up to monthly.")
-color  m_lcol = input.color(#2962FF, "High Line", group=GM, display=display.none, inline="m1")
-string m_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GM, display=display.none, inline="m1")
-int    m_lw   = input.int(2, "", minval=1, maxval=10, group=GM, display=display.none, inline="m1")
-color  m_tcol = input.color(#2962FF, "High Text", group=GM, display=display.none, inline="m2")
-string m_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GM, display=display.none, inline="m2")
-bool   m_tb   = input.bool(true, "Bold", group=GM, display=display.none, inline="m2")
-color  m_lcol2 = input.color(#801922, "Low Line", group=GM, display=display.none, inline="m3")
-string m_lsty2 = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GM, display=display.none, inline="m3")
-int    m_lw2   = input.int(2, "", minval=1, maxval=10, group=GM, display=display.none, inline="m3")
-color  m_tcol2 = input.color(#801922, "Low Text", group=GM, display=display.none, inline="m4")
-string m_tsz2  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GM, display=display.none, inline="m4")
-bool   m_tb2   = input.bool(true, "Bold", group=GM, display=display.none, inline="m4")
-string m_take = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=GM, display=display.none,
-    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line - above it for highs, below it for lows. Remove: the line and label are deleted.")
+string G_HM = "Previous Monthly High / Low"
+bool   hm_on    = input.bool(true, "Show", group=G_HM, display=display.none, inline="hm0")
+int    hm_keep  = input.int(3, "Months", minval=1, maxval=6, group=G_HM, display=display.none, inline="hm0",
+    tooltip="The highs and lows of the last completed months. A month is replaced when the next one's first session opens. Shown on monthly and lower charts.")
+color  hmh_lcol = input.color(#2962FF, "High Line", group=G_HM, display=display.none, inline="hm1")
+string hmh_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_HM, display=display.none, inline="hm1")
+int    hmh_lw   = input.int(2, "", minval=1, maxval=10, group=G_HM, display=display.none, inline="hm1")
+color  hmh_tcol = input.color(#2962FF, "High Text", group=G_HM, display=display.none, inline="hm2")
+string hmh_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HM, display=display.none, inline="hm2")
+bool   hmh_tb   = input.bool(true, "Bold", group=G_HM, display=display.none, inline="hm2")
+color  hml_lcol = input.color(#801922, "Low Line", group=G_HM, display=display.none, inline="hm3")
+string hml_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_HM, display=display.none, inline="hm3")
+int    hml_lw   = input.int(2, "", minval=1, maxval=10, group=G_HM, display=display.none, inline="hm3")
+color  hml_tcol = input.color(#801922, "Low Text", group=G_HM, display=display.none, inline="hm4")
+string hml_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HM, display=display.none, inline="hm4")
+bool   hml_tb   = input.bool(true, "Bold", group=G_HM, display=display.none, inline="hm4")
+string hm_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HM, display=display.none,
+    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
+bool   hm_abbr  = input.bool(false, "Abbreviate (PMH / PML)", group=G_HM, display=display.none,
+    tooltip="Jul 2026 PMH instead of Jul 2026 Previous Monthly High.")
 
-string GW = "Weekly"
-bool   w_on   = input.bool(true, "Weekly", group=GW, display=display.none, inline="w0")
-int    w_keep = input.int(1, "Show Last:", minval=1, maxval=12, group=GW, display=display.none, inline="w0",
-    tooltip="Highs and lows of the last completed weeks, labelled 'Previous Weekly High' / 'Previous Weekly Low' for the last completed week; older weeks add the date the week opened (Sunday evening for CME futures), e.g. '09/27 Previous Weekly High'. Shown on every timeframe up to weekly.")
-color  w_lcol = input.color(#2962FF, "High Line", group=GW, display=display.none, inline="w1")
-string w_lsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=GW, display=display.none, inline="w1")
-int    w_lw   = input.int(2, "", minval=1, maxval=10, group=GW, display=display.none, inline="w1")
-color  w_tcol = input.color(#2962FF, "High Text", group=GW, display=display.none, inline="w2")
-string w_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GW, display=display.none, inline="w2")
-bool   w_tb   = input.bool(true, "Bold", group=GW, display=display.none, inline="w2")
-color  w_lcol2 = input.color(#801922, "Low Line", group=GW, display=display.none, inline="w3")
-string w_lsty2 = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=GW, display=display.none, inline="w3")
-int    w_lw2   = input.int(2, "", minval=1, maxval=10, group=GW, display=display.none, inline="w3")
-color  w_tcol2 = input.color(#801922, "Low Text", group=GW, display=display.none, inline="w4")
-string w_tsz2  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GW, display=display.none, inline="w4")
-bool   w_tb2   = input.bool(true, "Bold", group=GW, display=display.none, inline="w4")
-string w_take = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=GW, display=display.none,
-    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line - above it for highs, below it for lows. Remove: the line and label are deleted.")
-bool   w_on_m = input.bool(true, "Show on Monthly Chart", group=GW, display=display.none,
-    tooltip="Also draw the previous weekly highs and lows on a monthly chart. Levels and takes come from the weekly candles, so with Stop at take a line ends at the monthly candle containing the week that took it.")
+string G_HW = "Previous Weekly High / Low"
+bool   hw_on    = input.bool(true, "Show", group=G_HW, display=display.none,
+    tooltip="The high and low of the last completed week. Replaced when the new week opens on Sunday. Shown on weekly and lower charts, and on the monthly chart with the setting below.")
+color  hwh_lcol = input.color(#2962FF, "High Line", group=G_HW, display=display.none, inline="hw1")
+string hwh_lsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=G_HW, display=display.none, inline="hw1")
+int    hwh_lw   = input.int(2, "", minval=1, maxval=10, group=G_HW, display=display.none, inline="hw1")
+color  hwh_tcol = input.color(#2962FF, "High Text", group=G_HW, display=display.none, inline="hw2")
+string hwh_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HW, display=display.none, inline="hw2")
+bool   hwh_tb   = input.bool(true, "Bold", group=G_HW, display=display.none, inline="hw2")
+color  hwl_lcol = input.color(#801922, "Low Line", group=G_HW, display=display.none, inline="hw3")
+string hwl_lsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=G_HW, display=display.none, inline="hw3")
+int    hwl_lw   = input.int(2, "", minval=1, maxval=10, group=G_HW, display=display.none, inline="hw3")
+color  hwl_tcol = input.color(#801922, "Low Text", group=G_HW, display=display.none, inline="hw4")
+string hwl_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HW, display=display.none, inline="hw4")
+bool   hwl_tb   = input.bool(true, "Bold", group=G_HW, display=display.none, inline="hw4")
+string hw_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HW, display=display.none,
+    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
+bool   hw_abbr  = input.bool(false, "Abbreviate (PWH / PWL)", group=G_HW, display=display.none,
+    tooltip="PWH instead of Previous Weekly High.")
+bool   hw_on_m  = input.bool(true, "Show on Monthly Chart", group=G_HW, display=display.none)
 
-string GD = "Daily"
-bool   d_on   = input.bool(true, "Daily", group=GD, display=display.none, inline="d0")
-int    d_keep = input.int(3, "Show Last:", minval=1, maxval=12, group=GD, display=display.none, inline="d0",
-    tooltip="Highs and lows of the last completed trading days, labelled with the trading date, e.g. 'Mon 09/28 Daily High'. For CME futures the session that opens Sunday 18:00 New York is Monday's. Shown on every timeframe up to daily.")
-color  d_lcol = input.color(#2962FF, "High Line", group=GD, display=display.none, inline="d1")
-string d_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GD, display=display.none, inline="d1")
-int    d_lw   = input.int(1, "", minval=1, maxval=10, group=GD, display=display.none, inline="d1")
-color  d_tcol = input.color(#2962FF, "High Text", group=GD, display=display.none, inline="d2")
-string d_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GD, display=display.none, inline="d2")
-bool   d_tb   = input.bool(true, "Bold", group=GD, display=display.none, inline="d2")
-color  d_lcol2 = input.color(#801922, "Low Line", group=GD, display=display.none, inline="d3")
-string d_lsty2 = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GD, display=display.none, inline="d3")
-int    d_lw2   = input.int(1, "", minval=1, maxval=10, group=GD, display=display.none, inline="d3")
-color  d_tcol2 = input.color(#801922, "Low Text", group=GD, display=display.none, inline="d4")
-string d_tsz2  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GD, display=display.none, inline="d4")
-bool   d_tb2   = input.bool(true, "Bold", group=GD, display=display.none, inline="d4")
-string d_take = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=GD, display=display.none,
-    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line - above it for highs, below it for lows. Remove: the line and label are deleted.")
-
-// ===========================================================================
-// INPUTS - OPENS
-// ===========================================================================
-string GO = "Opens"
-bool   mo_on   = input.bool(true, "Monthly Open", group=GO, display=display.none, inline="mo0")
-int    mo_prev = input.int(3, "Previous:", minval=0, maxval=5, group=GO, display=display.none, inline="mo0",
-    tooltip="The current month's opening price, plus up to 5 previous months, labelled by month and year, e.g. 'October 2026 Opening Price'. A futures month starts at its first session, so October opens Sep 30 18:00 New York. Shown on every timeframe. Opens always run to their label, even after price trades through them.")
-color  mo_lcol = input.color(#000000, "Line", group=GO, display=display.none, inline="mo1")
-string mo_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GO, display=display.none, inline="mo1")
-int    mo_lw   = input.int(1, "", minval=1, maxval=10, group=GO, display=display.none, inline="mo1")
-color  mo_tcol = input.color(#000000, "Text", group=GO, display=display.none, inline="mo2")
-string mo_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GO, display=display.none, inline="mo2")
-bool   mo_tb   = input.bool(true, "Bold", group=GO, display=display.none, inline="mo2")
-
-bool   wo_on   = input.bool(true, "Weekly Open", group=GO, display=display.none,
-    tooltip="The current week's opening price, labelled 'Weekly Open'. For CME futures the week opens Sunday 18:00 New York. The line starts on the week's first candle. Shown on weekly and lower timeframes. Always runs to its label, even after price trades through it.")
-color  wo_lcol = input.color(#000000, "Line", group=GO, display=display.none, inline="wo1")
-string wo_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GO, display=display.none, inline="wo1")
-int    wo_lw   = input.int(1, "", minval=1, maxval=10, group=GO, display=display.none, inline="wo1")
-color  wo_tcol = input.color(#000000, "Text", group=GO, display=display.none, inline="wo2")
-string wo_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GO, display=display.none, inline="wo2")
-bool   wo_tb   = input.bool(true, "Bold", group=GO, display=display.none, inline="wo2")
-bool   wo_on_m = input.bool(true, "Show Weekly Open on Monthly Chart", group=GO, display=display.none,
-    tooltip="Also draw the current Weekly Open on a monthly chart. The line starts on the month containing the week's open.")
-
-bool   mc_on   = input.bool(true, "Monthly Close", group=GO, display=display.none, inline="mc0")
-int    mc_prev = input.int(3, "Previous:", minval=0, maxval=5, group=GO, display=display.none, inline="mc0",
-    tooltip="The last completed month's closing price, plus up to 5 earlier months, labelled by month and year, e.g. 'September 2026 Closing Price'. The line starts on the month's last candle. Shown on every timeframe. Closes always run to their label, even after price trades through them.")
-color  mc_lcol = input.color(#000000, "Line", group=GO, display=display.none, inline="mc1")
-string mc_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GO, display=display.none, inline="mc1")
-int    mc_lw   = input.int(1, "", minval=1, maxval=10, group=GO, display=display.none, inline="mc1")
-color  mc_tcol = input.color(#000000, "Text", group=GO, display=display.none, inline="mc2")
-string mc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GO, display=display.none, inline="mc2")
-bool   mc_tb   = input.bool(true, "Bold", group=GO, display=display.none, inline="mc2")
-
-bool   pc_on   = input.bool(true, "Previous Day Close", group=GO, display=display.none,
-    tooltip="The last completed trading day's closing price (the daily candle's close; for CME futures that is the settlement price). The line starts on that day's last candle. Shown on daily and lower timeframes. Always runs to its label, even after price trades through it.")
-color  pc_lcol = input.color(#000000, "Line", group=GO, display=display.none, inline="pc1")
-string pc_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GO, display=display.none, inline="pc1")
-int    pc_lw   = input.int(1, "", minval=1, maxval=10, group=GO, display=display.none, inline="pc1")
-color  pc_tcol = input.color(#000000, "Text", group=GO, display=display.none, inline="pc2")
-string pc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GO, display=display.none, inline="pc2")
-bool   pc_tb   = input.bool(true, "Bold", group=GO, display=display.none, inline="pc2")
-string cl_md   = input.string("Settlement", "Close Price", options=["Settlement","Last Trade"], group=GO, display=display.none,
-    tooltip="Which price Monthly Close and Previous Day Close use. Settlement: the daily/monthly candle's close (for CME futures the settlement price, set around 16:00 New York); the line starts on the last candle of the period that traded through it, or the closest one if none did. Last Trade: the close of the period's last candle, where the line starts. On daily and higher charts, and for closes older than the loaded history, both use the candle close.")
-
-// Added after every earlier input so charts saved with earlier versions keep their
-// settings in place.
-bool   do_on   = input.bool(true, "Daily Open", group=GO, display=display.none,
-    tooltip="The current trading day's opening price, from its first 1-minute candle (for CME futures the session opens 18:00 New York). The line starts on that candle. Shown on daily and lower timeframes, not on range or tick charts. Always runs to its label, even after price trades through it.")
-color  do_lcol = input.color(#000000, "Line", group=GO, display=display.none, inline="do1")
-string do_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GO, display=display.none, inline="do1")
-int    do_lw   = input.int(1, "", minval=1, maxval=10, group=GO, display=display.none, inline="do1")
-color  do_tcol = input.color(#000000, "Text", group=GO, display=display.none, inline="do2")
-string do_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GO, display=display.none, inline="do2")
-bool   do_tb   = input.bool(true, "Bold", group=GO, display=display.none, inline="do2")
-
-string GP = "Premarket"
-bool   pm_on   = input.bool(true, "Premarket High / Low", group=GP, display=display.none,
-    tooltip="The high and low between 07:00 and 09:00 New York, from 1-minute candles. They appear at 07:00 and follow new highs and lows until 09:00, then hold until the next day's 07:00. Lines start on the candle that set each price. Shown on 4-hour and lower timeframes, not on daily and higher, range or tick charts.")
-color  pm_lcol = input.color(#F23645, "High Line", group=GP, display=display.none, inline="pm1")
-string pm_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GP, display=display.none, inline="pm1")
-int    pm_lw   = input.int(1, "", minval=1, maxval=10, group=GP, display=display.none, inline="pm1")
-color  pm_tcol = input.color(#F23645, "High Text", group=GP, display=display.none, inline="pm2")
-string pm_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GP, display=display.none, inline="pm2")
-bool   pm_tb   = input.bool(true, "Bold", group=GP, display=display.none, inline="pm2")
-color  pm_lcol2 = input.color(#F23645, "Low Line", group=GP, display=display.none, inline="pm3")
-string pm_lsty2 = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=GP, display=display.none, inline="pm3")
-int    pm_lw2   = input.int(1, "", minval=1, maxval=10, group=GP, display=display.none, inline="pm3")
-color  pm_tcol2 = input.color(#F23645, "Low Text", group=GP, display=display.none, inline="pm4")
-string pm_tsz2  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GP, display=display.none, inline="pm4")
-bool   pm_tb2   = input.bool(true, "Bold", group=GP, display=display.none, inline="pm4")
-string pm_take = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=GP, display=display.none,
-    tooltip="What happens once price trades through the premarket high or low after 09:00 (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line - above it for the high, below it for the low. Remove: the line and label are deleted.")
-
-string GN = "Midnight Open"
-bool   mn_on   = input.bool(true, "Midnight Open", group=GN, display=display.none,
-    tooltip="The open of today's 00:00 New York candle, from 1-minute data. The line starts on that candle and always runs to its label. Shown on 4-hour and lower timeframes, not on daily and higher, range or tick charts.")
-color  mn_lcol = input.color(#000000, "Line", group=GN, display=display.none, inline="mn1")
-string mn_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=GN, display=display.none, inline="mn1")
-int    mn_lw   = input.int(1, "", minval=1, maxval=10, group=GN, display=display.none, inline="mn1")
-color  mn_tcol = input.color(#000000, "Text", group=GN, display=display.none, inline="mn2")
-string mn_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=GN, display=display.none, inline="mn2")
-bool   mn_tb   = input.bool(true, "Bold", group=GN, display=display.none, inline="mn2")
+string G_HD = "Previous Daily High / Low"
+bool   hd_on    = input.bool(true, "Show", group=G_HD, display=display.none, inline="hd0")
+int    hd_keep  = input.int(3, "Days", minval=1, maxval=6, group=G_HD, display=display.none, inline="hd0",
+    tooltip="The highs and lows of the last completed trading days, named by trading day: for futures, the session that opens Sunday 18:00 is Monday's. Replaced when the next trading day opens at 18:00. Shown on daily and lower charts.")
+color  hdh_lcol = input.color(#2962FF, "High Line", group=G_HD, display=display.none, inline="hd1")
+string hdh_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_HD, display=display.none, inline="hd1")
+int    hdh_lw   = input.int(1, "", minval=1, maxval=10, group=G_HD, display=display.none, inline="hd1")
+color  hdh_tcol = input.color(#2962FF, "High Text", group=G_HD, display=display.none, inline="hd2")
+string hdh_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HD, display=display.none, inline="hd2")
+bool   hdh_tb   = input.bool(true, "Bold", group=G_HD, display=display.none, inline="hd2")
+color  hdl_lcol = input.color(#801922, "Low Line", group=G_HD, display=display.none, inline="hd3")
+string hdl_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_HD, display=display.none, inline="hd3")
+int    hdl_lw   = input.int(1, "", minval=1, maxval=10, group=G_HD, display=display.none, inline="hd3")
+color  hdl_tcol = input.color(#801922, "Low Text", group=G_HD, display=display.none, inline="hd4")
+string hdl_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_HD, display=display.none, inline="hd4")
+bool   hdl_tb   = input.bool(true, "Bold", group=G_HD, display=display.none, inline="hd4")
+string hd_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HD, display=display.none,
+    tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
+bool   hd_abbr  = input.bool(false, "Abbreviate (PDH / PDL)", group=G_HD, display=display.none,
+    tooltip="Thu 12/10 PDH instead of Thu 12/10 Previous Daily High.")
 
 // ===========================================================================
-// TYPES
+// INPUTS - TRUE OPENS (all in one section)
 // ===========================================================================
-type Cfg
-    int    kind     // 0 monthly, 1 weekly, 2 daily, 3 monthly open, 4 weekly open, 5 monthly close, 6 previous day close,
-                    // 7 daily open, 8 premarket high/low, 9 midnight open
-    string tf
-    bool   on
-    int    keep
+string G_TO = "True Opens"
+string ses_mode = input.string("Whole trading day", "Session Lines", options=["Whole trading day","Current session only"], group=G_TO, display=display.none,
+    tooltip="Whole trading day: each session's line stays until the new trading day opens at 18:00, so up to four show. Current session only: a session's line clears when the next session starts.")
+bool   yr_on   = input.bool(true, "True Yearly Open", group=G_TO, display=display.none,
+    tooltip="The open of the weekly candle for the first full week of April. Clears when the new year's first full week opens.")
+color  yr_lcol = input.color(#000000, "Line", group=G_TO, display=display.none, inline="yr1")
+string yr_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="yr1")
+int    yr_lw   = input.int(2, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="yr1")
+color  yr_tcol = input.color(#000000, "Text", group=G_TO, display=display.none, inline="yr2")
+string yr_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="yr2")
+string yr_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="yr2")
+bool   yr_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="yr2")
+bool   yr_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="yr3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   yr_abbr = input.bool(true, "Abbreviate (TYO)", group=G_TO, display=display.none, inline="yr3")
+bool   mo_on   = input.bool(true, "True Monthly Open", group=G_TO, display=display.none,
+    tooltip="The open of the 4-hour candle on Sunday 18:00 of the month's second full week. Weeks that open in the previous month are distortion weeks and are not counted. Clears when the next month's first full week opens.")
+color  mo_lcol = input.color(#9C27B0, "Line", group=G_TO, display=display.none, inline="mo1")
+string mo_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="mo1")
+int    mo_lw   = input.int(2, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="mo1")
+color  mo_tcol = input.color(#9C27B0, "Text", group=G_TO, display=display.none, inline="mo2")
+string mo_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="mo2")
+string mo_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="mo2")
+bool   mo_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="mo2")
+bool   mo_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="mo3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   mo_abbr = input.bool(true, "Abbreviate (TMO)", group=G_TO, display=display.none, inline="mo3")
+bool   wk_on   = input.bool(true, "True Weekly Open", group=G_TO, display=display.none,
+    tooltip="The open of the Monday 18:00 1-hour candle. Clears when the new week opens on Sunday.")
+color  wk_lcol = input.color(#2962FF, "Line", group=G_TO, display=display.none, inline="wk1")
+string wk_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="wk1")
+int    wk_lw   = input.int(2, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="wk1")
+color  wk_tcol = input.color(#2962FF, "Text", group=G_TO, display=display.none, inline="wk2")
+string wk_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="wk2")
+string wk_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="wk2")
+bool   wk_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="wk2")
+bool   wk_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="wk3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   wk_abbr = input.bool(true, "Abbreviate (TWO)", group=G_TO, display=display.none, inline="wk3")
+bool   dy_on   = input.bool(true, "True Day Open", group=G_TO, display=display.none,
+    tooltip="The open of the 00:00 15-minute candle. Clears when the new trading day opens at 18:00.")
+color  dy_lcol = input.color(#F23645, "Line", group=G_TO, display=display.none, inline="dy1")
+string dy_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="dy1")
+int    dy_lw   = input.int(2, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="dy1")
+color  dy_tcol = input.color(#F23645, "Text", group=G_TO, display=display.none, inline="dy2")
+string dy_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="dy2")
+string dy_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="dy2")
+bool   dy_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="dy2")
+bool   dy_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="dy3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   dy_abbr = input.bool(true, "Abbreviate (TDO)", group=G_TO, display=display.none, inline="dy3")
+bool   dy_mid  = input.bool(true, "Add \"Midnight Open\" to Day Label", group=G_TO, display=display.none,
+    tooltip="True Day Open / Midnight Open, or TDO / Midnight Open when abbreviated.")
+bool   as_on   = input.bool(true, "True Session Open - Asia", group=G_TO, display=display.none,
+    tooltip="The open of the 19:30 5-minute candle (Asia session 18:00-00:00).")
+color  as_lcol = input.color(#FF9800, "Line", group=G_TO, display=display.none, inline="as1")
+string as_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="as1")
+int    as_lw   = input.int(1, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="as1")
+color  as_tcol = input.color(#FF9800, "Text", group=G_TO, display=display.none, inline="as2")
+string as_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="as2")
+string as_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="as2")
+bool   as_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="as2")
+bool   as_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="as3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   as_abbr = input.bool(true, "Abbreviate (TSO - Asia)", group=G_TO, display=display.none, inline="as3")
+bool   ln_on   = input.bool(true, "True Session Open - London", group=G_TO, display=display.none,
+    tooltip="The open of the 01:30 5-minute candle (London session 00:00-06:00).")
+color  ln_lcol = input.color(#03A9F4, "Line", group=G_TO, display=display.none, inline="ln1")
+string ln_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="ln1")
+int    ln_lw   = input.int(1, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="ln1")
+color  ln_tcol = input.color(#03A9F4, "Text", group=G_TO, display=display.none, inline="ln2")
+string ln_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="ln2")
+string ln_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="ln2")
+bool   ln_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="ln2")
+bool   ln_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="ln3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   ln_abbr = input.bool(true, "Abbreviate (TSO - London)", group=G_TO, display=display.none, inline="ln3")
+bool   am_on   = input.bool(true, "True Session Open - NY AM", group=G_TO, display=display.none,
+    tooltip="The open of the 07:30 5-minute candle (NY AM session 06:00-12:00).")
+color  am_lcol = input.color(#4CAF50, "Line", group=G_TO, display=display.none, inline="am1")
+string am_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="am1")
+int    am_lw   = input.int(1, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="am1")
+color  am_tcol = input.color(#4CAF50, "Text", group=G_TO, display=display.none, inline="am2")
+string am_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="am2")
+string am_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="am2")
+bool   am_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="am2")
+bool   am_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="am3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   am_abbr = input.bool(true, "Abbreviate (TSO - NY AM)", group=G_TO, display=display.none, inline="am3")
+bool   pm_on   = input.bool(true, "True Session Open - NY PM", group=G_TO, display=display.none,
+    tooltip="The open of the 13:30 5-minute candle (NY PM session 12:00-18:00).")
+color  pm_lcol = input.color(#009688, "Line", group=G_TO, display=display.none, inline="pm1")
+string pm_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_TO, display=display.none, inline="pm1")
+int    pm_lw   = input.int(1, "", minval=1, maxval=10, group=G_TO, display=display.none, inline="pm1")
+color  pm_tcol = input.color(#009688, "Text", group=G_TO, display=display.none, inline="pm2")
+string pm_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_TO, display=display.none, inline="pm2")
+string pm_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=G_TO, display=display.none, inline="pm2")
+bool   pm_tb   = input.bool(true, "Bold", group=G_TO, display=display.none, inline="pm2")
+bool   pm_date = input.bool(false, "Date", group=G_TO, display=display.none, inline="pm3",
+    tooltip="Append the date of the open to the label, as MM/DD.")
+bool   pm_abbr = input.bool(true, "Abbreviate (TSO - NY PM)", group=G_TO, display=display.none, inline="pm3")
+
+// ===========================================================================
+// CALENDAR (New York)
+// ===========================================================================
+const string TZ     = "America/New_York"
+const int    DAY_MS  = 86400000
+
+// Noon on t's New York date, moved by a number of days. Noon is never skipped or
+// repeated by a clock change, so whole days can be added to it safely.
+noon(int t, int days = 0) =>
+    timestamp(TZ, year(t, TZ), month(t, TZ), dayofmonth(t, TZ), 12, 0, 0) + days * DAY_MS
+
+// A clock time on the New York date of a noon value
+at(int n, int h, int m = 0) =>
+    timestamp(TZ, year(n, TZ), month(n, TZ), dayofmonth(n, TZ), h, m, 0)
+
+// Latest time at or before t when the clock read h:00
+last_at(int t, int h) =>
+    int s = at(noon(t), h)
+    s > t ? at(noon(t, -1), h) : s
+
+// Noon on the Sunday that t's trading week opened. The week turns at 17:00 on
+// Sunday: futures print their first candle at 18:00, spot forex at 17:00.
+week_sun(int t) =>
+    int s = noon(t, 1 - dayofweek(t, TZ))
+    t < at(s, 17) ? noon(s, -7) : s
+
+// Noon on the first Sunday of a month. The week opening then is the month's first
+// full week (Q1). A week that opened before it is a distortion week (Q0).
+first_sun(int y, int m) =>
+    int n = timestamp(TZ, y, m, 1, 12, 0, 0)
+    noon(n, (8 - dayofweek(n, TZ)) % 7)
+
+// ===========================================================================
+// TRUE OPENS (each runs on its own timeframe's candles)
+// ===========================================================================
+// Holds the open of the first candle in Q2 (from q2 up to q3). Clears when the
+// cycle's start changes. t and o are the open time and open of the candle being read.
+type Hold
+    int   cyc
+    float p
+    int   t
+
+step(Hold s, int t, float o, int cyc, int q2, int q3) =>
+    if na(s.cyc) or s.cyc != cyc
+        s.cyc := cyc
+        s.p   := na
+        s.t   := na
+    if na(s.p) and t >= q2 and t < q3
+        s.p := o
+        s.t := t
+
+yearly() =>
+    var Hold s = Hold.new()
+    int y = year(week_sun(time), TZ)
+    step(s, time, open, first_sun(y, 1), at(first_sun(y, 4), 17), at(first_sun(y, 7), 17))
+    [s.p, s.t]
+
+step_month(Hold s, int t, float o) =>
+    int w = week_sun(t)
+    int f = first_sun(year(w, TZ), month(w, TZ))
+    step(s, t, o, f, at(noon(f, 7), 17), at(noon(f, 14), 17))
+
+step_week(Hold s, int t, float o) =>
+    int w = week_sun(t)
+    step(s, t, o, w, at(noon(w, 1), 18), at(noon(w, 2), 18))
+
+step_day(Hold s, int t, float o) =>
+    int d = last_at(t, 18)
+    step(s, t, o, d, at(noon(d, 1), 0), at(noon(d, 1), 6))
+
+// A six-hour session starting h hours into the trading day d (18:00): Q2 is the
+// second 90 minutes. All four clear together when the new trading day opens, so
+// Friday's levels are gone at Sunday's 18:00 open.
+// Clock times, not fixed offsets, so a daylight saving change overnight is handled.
+step_session(Hold s, int t, float o, int d, int h) =>
+    int n = h == 18 ? noon(d) : noon(d, 1)
+    step(s, t, o, d, at(n, h + 1, 30), at(n, (h + 3) % 24))
+
+step_sessions(Hold s0, Hold s1, Hold s2, Hold s3, int t, float o) =>
+    int d = last_at(t, 18)
+    step_session(s0, t, o, d, 18)
+    step_session(s1, t, o, d, 0)
+    step_session(s2, t, o, d, 6)
+    step_session(s3, t, o, d, 12)
+
+// Session a time falls in: 0 Asia, 1 London, 2 NY AM, 3 NY PM
+ses_of(int t) => int(((hour(t, TZ) + 6) % 24) / 6)
+
+monthly() =>
+    var Hold s = Hold.new()
+    step_month(s, time, open)
+    [s.p, s.t]
+
+weekly() =>
+    var Hold s = Hold.new()
+    step_week(s, time, open)
+    [s.p, s.t]
+
+daily() =>
+    var Hold s = Hold.new()
+    step_day(s, time, open)
+    [s.p, s.t]
+
+sessions() =>
+    var Hold s0 = Hold.new()
+    var Hold s1 = Hold.new()
+    var Hold s2 = Hold.new()
+    var Hold s3 = Hold.new()
+    step_sessions(s0, s1, s2, s3, time, open)
+    [s0.p, s0.t, s1.p, s1.t, s2.p, s2.t, s3.p, s3.t, ses_of(time)]
+
+// The high and low so far of the month, week and day in progress, up to the 1-hour
+// candle before this one. Used once, on the chart's first bar, to spot levels that
+// were taken earlier in the period than the chart's history goes back.
+so_far(string tf) =>
+    var float h = na
+    var float l = na
+    int  t  = time(tf)
+    bool nw = na(t[1]) or t != t[1]
+    float h0 = nw ? na : h
+    float l0 = nw ? na : l
+    h := nw ? high : math.max(h, high)
+    l := nw ? low  : math.min(l, low)
+    [h0, l0]
+
+hourly() =>
+    [p, t]   = weekly()
+    [mh, ml] = so_far("1M")
+    [wh, wl] = so_far("1W")
+    [dh, dl] = so_far("1D")
+    [p, t, mh, ml, wh, wl, dh, dl]
+
+// Opens and times of candles that have already opened, so reading them at the
+// candle's first moment is not look-ahead. On a chart above the source timeframe
+// the latest candle inside the chart bar is needed instead.
+string sym = chart.is_standard ? syminfo.tickerid : ticker.standard(syminfo.tickerid)
+int    cs  = timeframe.in_seconds()
+
+[yr_p, yr_t] = request.security(sym, "1W", yearly(), lookahead=cs > timeframe.in_seconds("1W") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[rmo_p, rmo_t] = request.security(sym, "240", monthly(), lookahead=cs > timeframe.in_seconds("240") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[rwk_p, rwk_t, sm_h, sm_l, sw_h, sw_l, sd_h, sd_l] = request.security(sym, "60", hourly(), lookahead=cs > timeframe.in_seconds("60") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[rdy_p, rdy_t] = request.security(sym, "15", daily(), lookahead=cs > timeframe.in_seconds("15") ? barmerge.lookahead_off : barmerge.lookahead_on)
+[ras_p, ras_t, rln_p, rln_t, ram_p, ram_t, rpm_p, rpm_t, rses] = request.security(sym, "5", sessions(), lookahead=cs > timeframe.in_seconds("5") ? barmerge.lookahead_off : barmerge.lookahead_on)
+
+// Above 15 minutes a true open can fall inside a chart bar. In Bar Replay the requests
+// above then see the newest bar's smaller candles merged into one that carries the
+// bar's own open. The list of candles inside the bar is right live and in Replay, so
+// those levels are read from it instead, with the same rules.
+bool   inside = cs > 900
+string in_tf  = cs % 900 == 0 ? "15" : "5"
+[in_t, in_o] = request.security_lower_tf(sym, in_tf, [time, open], ignore_invalid_timeframe=true)
+var Hold i_mo = Hold.new()
+var Hold i_wk = Hold.new()
+var Hold i_dy = Hold.new()
+var Hold i_as = Hold.new()
+var Hold i_ln = Hold.new()
+var Hold i_am = Hold.new()
+var Hold i_pm = Hold.new()
+var int  i_ses = na
+if inside
+    if in_t.size() > 0
+        for i = 0 to in_t.size() - 1
+            int   t = in_t.get(i)
+            float o = in_o.get(i)
+            step_week(i_wk, t, o)
+            step_day(i_dy, t, o)
+            step_sessions(i_as, i_ln, i_am, i_pm, t, o)
+            i_ses := ses_of(t)
+
+// The monthly open is the open of a 4-hour candle, which on 24-hour markets is not
+// always the first 15-minute candle after 17:00
+bool mo_in = cs > timeframe.in_seconds("240")
+[in4_t, in4_o] = request.security_lower_tf(sym, "240", [time, open], ignore_invalid_timeframe=true)
+if mo_in
+    if in4_t.size() > 0
+        for i = 0 to in4_t.size() - 1
+            step_month(i_mo, in4_t.get(i), in4_o.get(i))
+
+bool  wk_in = cs > timeframe.in_seconds("60")
+float mo_p = mo_in ? i_mo.p : rmo_p
+int   mo_t = mo_in ? i_mo.t : rmo_t
+float wk_p = wk_in ? i_wk.p : rwk_p
+int   wk_t = wk_in ? i_wk.t : rwk_t
+float dy_p = inside ? i_dy.p : rdy_p
+int   dy_t = inside ? i_dy.t : rdy_t
+float as_p = inside ? i_as.p : ras_p
+int   as_t = inside ? i_as.t : ras_t
+float ln_p = inside ? i_ln.p : rln_p
+int   ln_t = inside ? i_ln.t : rln_t
+float am_p = inside ? i_am.p : ram_p
+int   am_t = inside ? i_am.t : ram_t
+float pm_p = inside ? i_pm.p : rpm_p
+int   pm_t = inside ? i_pm.t : rpm_t
+int   ses_now = inside ? i_ses : rses
+
+// Open time of the chart bar a level first appears on (the bar holding its candle)
+start_bar(int t) =>
+    var int x = na
+    if na(t)
+        x := na
+    else if na(t[1]) or t != t[1]
+        x := time
+    x
+
+int yr_x = start_bar(yr_t)
+int mo_x = start_bar(mo_t)
+int wk_x = start_bar(wk_t)
+int dy_x = start_bar(dy_t)
+int as_x = start_bar(as_t)
+int ln_x = start_bar(ln_t)
+int am_x = start_bar(am_t)
+int pm_x = start_bar(pm_t)
+
+// ===========================================================================
+// PREVIOUS MONTHLY, WEEKLY AND DAILY HIGHS AND LOWS
+// ===========================================================================
+type Level
+    int    kind     // 0 month, 1 week, 2 day
+    bool   hi
+    float  price
+    int    x        // candle that made the price, or the period's open if that isn't loaded
+    int    from     // open of the following period; takes count from here
+    int    take     // candle that took it, na while untaken
+    string name
+
+// High and low so far of the period in progress, on the chart's own bars
+type Track
+    int   cur
+    bool  full      // followed from the period's first bar
+    float hi
+    int   hi_t
+    float lo
+    int   lo_t
+
+// Open of the period in progress, then high, low, open time and trading day of the
+// last six completed ones. They are final, so lookahead_on only means that they roll
+// over on the new period's first candle rather than a period late.
+six() =>
+    [time, high[1], low[1], time[1], time_tradingday[1],
+     high[2], low[2], time[2], time_tradingday[2],
+     high[3], low[3], time[3], time_tradingday[3],
+     high[4], low[4], time[4], time_tradingday[4],
+     high[5], low[5], time[5], time_tradingday[5],
+     high[6], low[6], time[6], time_tradingday[6]]
+
+[hm_cur, mh1, ml1, mt1, md1, mh2, ml2, mt2, md2, mh3, ml3, mt3, md3, mh4, ml4, mt4, md4, mh5, ml5, mt5, md5, mh6, ml6, mt6, md6] = request.security(sym, cs <= timeframe.in_seconds("1M") ? "1M" : timeframe.period, six(), lookahead=barmerge.lookahead_on)
+[hd_cur, dh1, dl1, dt1, dd1, dh2, dl2, dt2, dd2, dh3, dl3, dt3, dd3, dh4, dl4, dt4, dd4, dh5, dl5, dt5, dd5, dh6, dl6, dt6, dd6] = request.security(sym, cs <= timeframe.in_seconds("1D") ? "1D" : timeframe.period, six(), lookahead=barmerge.lookahead_on)
+// On a monthly chart the latest week inside the bar is needed instead
+bool w_low = cs > timeframe.in_seconds("1W")
+[hw_cur, wh1, wl1, wt1, cw_h, cw_l] = request.security(sym, "1W", [time, high[1], low[1], time[1], high, low], lookahead=w_low ? barmerge.lookahead_off : barmerge.lookahead_on)
+
+float tol = syminfo.mintick / 2
+
+// The chart bar that made a price, among the bars overlapping the period from pt to
+// pe: the first whose high (low) is the price, else the first that traded it. For
+// charts whose bars don't fit inside the period, such as weeks across two months.
+const int SCAN = 40
+find_bar(float p, bool hi, int pt, int pe) =>
+    int exact = na
+    int cover = na
+    for i = 0 to SCAN
+        if na(time[i]) or time_close[i] <= pt
+            break
+        if time[i] < pe
+            if math.abs((hi ? high[i] : low[i]) - p) < tol
+                exact := time[i]
+            if low[i] - tol <= p and p <= high[i] + tol
+                cover := time[i]
+    nz(exact, nz(cover, pt))
+
+// Marks every untaken level that a range reached
+touch(array<Level> a, float h, float l, int t) =>
+    for v in a
+        if na(v.take) and t >= v.from and (v.hi ? h >= v.price : l <= v.price)
+            v.take := t
+
+push_pair(array<Level> a, int keep, int kind, float h, float l, int hx, int lx, int from, string pre, string nm) =>
+    a.unshift(Level.new(kind, false, l, lx, from, na, pre + nm + "L"))
+    a.unshift(Level.new(kind, true,  h, hx, from, na, pre + nm + "H"))
+    while a.size() > keep * 2
+        a.pop()
+
+// First chart bar: a period completed before the chart's history. Called oldest
+// first; its range also takes any older level it reached.
+seed(array<Level> a, int keep, int kind, int k, float h, float l, int t, int next, string pre, string nm) =>
+    if k <= keep and not na(h)
+        touch(a, h, l, t)
+        push_pair(a, keep, kind, h, l, t, t, next, pre, nm)
+
+// Every later bar: adds the period that just completed, then follows the new one
+roll(array<Level> a, Track k, int keep, int kind, int cur, float h, float l, int t, string pre, string nm) =>
+    if not na(cur)
+        if not na(k.cur) and cur != k.cur and not na(h)
+            bool own = k.cur == t
+            bool fit = own and k.full and cs <= 86400
+            int  hx  = fit or (own and cs <= 86400 and math.abs(k.hi - h) < tol) ? k.hi_t : cs > 86400 ? find_bar(h, true, t, cur) : t
+            int  lx  = fit or (own and cs <= 86400 and math.abs(k.lo - l) < tol) ? k.lo_t : cs > 86400 ? find_bar(l, false, t, cur) : t
+            push_pair(a, keep, kind, h, l, hx, lx, cur, pre, nm)
+        if na(k.cur) or cur != k.cur
+            k.full := not na(k.cur)
+            k.cur  := cur
+            k.hi   := high
+            k.hi_t := time
+            k.lo   := low
+            k.lo_t := time
+        else
+            if high > k.hi
+                k.hi   := high
+                k.hi_t := time
+            if low < k.lo
+                k.lo   := low
+                k.lo_t := time
+        touch(a, high, low, time)
+
+var array<Level> hm_lv = array.new<Level>()
+var array<Level> hw_lv = array.new<Level>()
+var array<Level> hd_lv = array.new<Level>()
+var Track hm_k = Track.new()
+var Track hw_k = Track.new()
+var Track hd_k = Track.new()
+
+bool hm_vis = hm_on and cs <= timeframe.in_seconds("1M")
+bool hw_vis = hw_on and not w_low
+bool hd_vis = hd_on and cs <= timeframe.in_seconds("1D")
+
+// Names without the final H / L or High / Low, which push_pair and the label add
+string hm_nm = hm_abbr ? "PM" : "Previous Monthly "
+string hw_nm = hw_abbr ? "PW" : "Previous Weekly "
+string hd_nm = hd_abbr ? "PD" : "Previous Daily "
+hm_pre(int d) => str.format_time(d, "MMM yyyy", "UTC") + " "
+hd_pre(int d) => str.format_time(d, "EEE MM/dd", "UTC") + " "
+
+if barstate.isfirst
+    if hm_vis
+        seed(hm_lv, hm_keep, 0, 6, mh6, ml6, mt6, mt5, hm_pre(md6), hm_nm)
+        seed(hm_lv, hm_keep, 0, 5, mh5, ml5, mt5, mt4, hm_pre(md5), hm_nm)
+        seed(hm_lv, hm_keep, 0, 4, mh4, ml4, mt4, mt3, hm_pre(md4), hm_nm)
+        seed(hm_lv, hm_keep, 0, 3, mh3, ml3, mt3, mt2, hm_pre(md3), hm_nm)
+        seed(hm_lv, hm_keep, 0, 2, mh2, ml2, mt2, mt1, hm_pre(md2), hm_nm)
+        seed(hm_lv, hm_keep, 0, 1, mh1, ml1, mt1, hm_cur, hm_pre(md1), hm_nm)
+        touch(hm_lv, sm_h, sm_l, hm_cur)
+    if hd_vis
+        seed(hd_lv, hd_keep, 2, 6, dh6, dl6, dt6, dt5, hd_pre(dd6), hd_nm)
+        seed(hd_lv, hd_keep, 2, 5, dh5, dl5, dt5, dt4, hd_pre(dd5), hd_nm)
+        seed(hd_lv, hd_keep, 2, 4, dh4, dl4, dt4, dt3, hd_pre(dd4), hd_nm)
+        seed(hd_lv, hd_keep, 2, 3, dh3, dl3, dt3, dt2, hd_pre(dd3), hd_nm)
+        seed(hd_lv, hd_keep, 2, 2, dh2, dl2, dt2, dt1, hd_pre(dd2), hd_nm)
+        seed(hd_lv, hd_keep, 2, 1, dh1, dl1, dt1, hd_cur, hd_pre(dd1), hd_nm)
+        touch(hd_lv, sd_h, sd_l, hd_cur)
+    if hw_vis
+        seed(hw_lv, 1, 1, 1, wh1, wl1, wt1, hw_cur, "", hw_nm)
+        touch(hw_lv, sw_h, sw_l, hw_cur)
+if hm_vis
+    roll(hm_lv, hm_k, hm_keep, 0, hm_cur, mh1, ml1, mt1, hm_pre(md1), hm_nm)
+if hw_vis
+    roll(hw_lv, hw_k, 1, 1, hw_cur, wh1, wl1, wt1, "", hw_nm)
+if hd_vis
+    roll(hd_lv, hd_k, hd_keep, 2, hd_cur, dh1, dl1, dt1, hd_pre(dd1), hd_nm)
+
+// Monthly chart: a bar spans several weeks, so the week and its take are read from
+// the weekly candles
+if barstate.islast and w_low and cs <= timeframe.in_seconds("1M") and hw_on and hw_on_m and not na(wh1)
+    hw_lv.clear()
+    push_pair(hw_lv, 1, 1, wh1, wl1, find_bar(wh1, true, wt1, hw_cur), find_bar(wl1, false, wt1, hw_cur), time, "", hw_nm)
+    touch(hw_lv, cw_h, cw_l, time)
+
+// ===========================================================================
+// DRAWING
+// ===========================================================================
+type Mark
+    float  price
+    int    x
+    string txt
     color  lcol
     string lsty
     int    lw
     color  tcol
     string tsz
-    string take     // Keep, Stop at take, Remove
-    color  lcol2    // low style; opens and the close use the high style only
-    string lsty2
-    int    lw2
-    color  tcol2
-    string tsz2
-    bool   bold     // bold text: highs (and opens/close), then lows
-    bool   bold2
+    string tpos
+    bool   bold
 
-type Level
-    int    kind
-    bool   is_hi
-    float  price
-    int    x1       // bar that set the price, or the period's open if that bar isn't loaded
-    int    end_t    // open of the following period; takes count from here
-    int    take_t   // first touch, na while untaken
-    string name
-
-// Running high/low of the period in progress, measured on chart bars
-type Tracker
-    int   cur_t
-    float hi
-    int   hi_t
-    float lo
-    int   lo_t
-    bool  full     // tracked from the period's first bar
-
-// ===========================================================================
-// HELPERS
-// ===========================================================================
-const int MAX_KEEP = 12
-const int MAX_OPENS = 5   // previous monthly opens; weekly allows 3
-const int SEARCH_BARS = 3000   // how far back a settlement close looks for a candle that traded there
-const int LEAD_BARS = 3   // length of a leader to a moved label
-
-float tol   = syminfo.mintick / 2
-int   tf_ms = timeframe.in_seconds() * 1000
-
-// Daily Open and Premarket come from 1-minute candles, so they are exact on any
-// chart: a 2h or 4h bar can't place 07:00 and 09:00. Run on 1-minute bars (or the
-// chart's own bars below 1 minute): the trading day's opening trade, and the
-// 07:00-09:00 New York high and low with the first candle after 09:00 that traded
-// through each, and the candle's close time (the chart's "now"). Values persist,
-// so a slower chart reads them as of its bar.
-const string NY       = "America/New_York"
-const int    PM_START = 7 * 3600
-const int    PM_END   = 9 * 3600
-
-one_min() =>
-    var float o_px = na
-    var int   o_t  = na
-    var float h    = na
-    var int   ht   = na
-    var float l    = na
-    var int   lt   = na
-    var int   e    = na    // 09:00 of the latest premarket
-    var int   htk  = na    // first take of the high / low after 09:00
-    var int   ltk  = na
-    var float n_px = na    // open of the latest 00:00 New York candle
-    var int   n_t  = na
-    if na(time_tradingday[1]) or time_tradingday != time_tradingday[1]
-        o_px := open
-        o_t  := time
-    int sod = hour(time, NY) * 3600 + minute(time, NY) * 60 + second(time, NY)
-    // First candle of a New York day that trades in the 00:00 minute
-    if sod < 60 and (na(time[1]) or dayofmonth(time, NY) != dayofmonth(time[1], NY))
-        n_px := open
-        n_t  := time
-    if sod >= PM_START and sod < PM_END
-        if na(e) or time >= e
-            // First candle of a new premarket
-            e   := timestamp(NY, year(time, NY), month(time, NY), dayofmonth(time, NY), 9, 0)
-            h   := high
-            ht  := time
-            l   := low
-            lt  := time
-            htk := na
-            ltk := na
-        else
-            if high > h
-                h  := high
-                ht := time
-            if low < l
-                l  := low
-                lt := time
-    else if not na(e) and time >= e
-        if na(htk) and high >= h
-            htk := time
-        if na(ltk) and low <= l
-            ltk := time
-    [o_px, o_t, h, ht, l, lt, e, htk, ltk, time_close, n_px, n_t]
-
-[r_opx, r_ot, r_h, r_ht, r_l, r_lt, r_e, r_htk, r_ltk, r_tc, r_npx, r_nt] = request.security(syminfo.tickerid, "1", one_min(), lookahead=barmerge.lookahead_off)
-[c_opx, c_ot, c_h, c_ht, c_l, c_lt, c_e, c_htk, c_ltk, c_tc, c_npx, c_nt] = one_min()
-bool secs = timeframe.in_seconds() < 60
-
-// Close time of the latest 1-hour candle, for charts above 1 hour (see chart_now)
-h_tc = request.security(syminfo.tickerid, "60", time_close, lookahead=barmerge.lookahead_off)
-
-// "Now" as the chart sees it, for deciding whether a period has closed. In Bar
-// Replay timenow is still the real clock, so on its own it made a replayed day or
-// month look finished and drew its in-progress close/high/low as completed. So it
-// is capped by the latest candle's close: the chart's own bar; the latest 1-minute
-// candle when there is one (1-minute history in replay reaches back about a year);
-// and above 1 hour the latest 1-hour candle, since a daily bar being built in
-// replay closes at the end of its day. Live this is timenow; in the daily break or
-// over a weekend it is the last candle's close, which is the session close.
-chart_now() =>
-    int t  = math.min(timenow, nz(time_close, timenow))
-    int m1 = secs ? c_tc : r_tc
-    if not na(m1)
-        t := math.min(t, m1)
-    if timeframe.in_seconds() > 3600 and not na(h_tc)
-        t := math.min(t, h_tc)
-    t
-
-ls(s) =>
+f_style(string s) =>
     switch s
         "Dashed" => line.style_dashed
         "Dotted" => line.style_dotted
         =>          line.style_solid
 
-// Price as TradingView shows it. CBOT's fractional markets have a power-of-two
-// price scale and show handle'fraction: 32nds as two digits (ZB 106'03), finer
-// ticks as 32nds plus one digit for the part of a 32nd (ZN 105'12'5, ZF
-// 103'30'7, ZT 101'27'7), and eighths as one digit (corn 464'2). Everything else
-// uses the tick's decimals.
-pad(int n, int w) =>
-    string r = str.tostring(n)
-    while str.length(r) < w
-        r := "0" + r
-    r
-
-fmt_px(float p) =>
-    int ps = syminfo.pricescale
-    if not array.from(4, 8, 16, 32, 64, 128, 256).includes(ps)
-        str.tostring(p, format.mintick)
-    else
-        float a = math.abs(p)
-        int   h = int(math.floor(a + 1e-9))
-        float f = a - h
-        string fr = ""
-        if ps <= 32
-            fr := pad(int(math.round(f * ps)), str.length(str.tostring(ps - 1)))
-        else
-            float t = f * 32
-            int   n = int(math.floor(t + 1e-9))
-            fr := pad(n, 2) + "'" + str.tostring(int(math.floor((t - n) * 10 + 1e-9)))
-        (p < 0 ? "-" : "") + str.tostring(h) + "'" + fr
-
-lbl_sz(s) =>
+f_size(string s) =>
     switch s
         "Tiny"   => size.tiny
         "Normal" => size.normal
         "Large"  => size.large
         =>          size.small
 
-// A level is drawn when its period is at least as long as the chart's bars
-tf_vis(string tf) =>
-    timeframe.in_seconds() <= timeframe.in_seconds(tf)
+f_place(string s) =>
+    switch s
+        "Top"    => label.style_label_lower_left
+        "Bottom" => label.style_label_upper_left
+        =>          label.style_label_left
 
-// Monthly and daily names come from the trading day (UTC midnight), weekly from the
-// week's open in exchange time, so the Sunday-evening futures open reads as Sunday.
-lvl_name(int kind, int t, int td, bool is_hi) =>
-    string hl = is_hi ? "High" : "Low"
-    switch kind
-        0 => str.format_time(td, "MMMM yyyy", "UTC") + " Monthly " + hl
-        1 => str.format_time(t, "MM/dd", syminfo.timezone) + " Previous Weekly " + hl
-        2 => str.format_time(td, "EEE MM/dd", "UTC") + " Daily " + hl
-        3 => str.format_time(td, "MMMM yyyy", "UTC") + " Opening Price"
-        5 => str.format_time(td, "MMMM yyyy", "UTC") + " Closing Price"
-        6 => "Previous Day Close"
-        =>   "Weekly Open"
-
-// Evaluated on the higher timeframe: the last 12 completed periods (index 0 = most recent).
-htf_hist() =>
-    array<float> hs = array.new<float>()
-    array<float> lo = array.new<float>()
-    array<int>   ts = array.new<int>()
-    array<int>   ds = array.new<int>()
-    for i = 1 to MAX_KEEP
-        hs.push(high[i])
-        lo.push(low[i])
-        ts.push(time[i])
-        ds.push(time_tradingday[i])
-    [hs, lo, ts, ds]
-
-// Evaluated on the higher timeframe: opens of the periods before the current one.
-htf_opens() =>
-    array<float> os = array.new<float>()
-    array<int>   ts = array.new<int>()
-    array<int>   ds = array.new<int>()
-    for i = 1 to MAX_OPENS
-        os.push(open[i])
-        ts.push(time[i])
-        ds.push(time_tradingday[i])
-    [os, ts, ds]
-
-// Keeps the current period's open plus c.keep - 1 previous ones, newest first. Opens
-// have no takes: their lines always run to the label. cur_t / cur_o / cur_d are the
-// open time, open price and trading day of the period in progress.
-process_open(Cfg c, array<Level> lv, int cur_t, float cur_o, int cur_d) =>
-    if c.on and tf_vis(c.tf) and not na(cur_t) and not na(cur_o)
-        if lv.size() == 0
-            // First bar: previous opens come from the higher timeframe's history
-            if c.keep > 1
-                [os, ts, ds] = request.security(syminfo.tickerid, c.tf, htf_opens(), lookahead=barmerge.lookahead_on)
-                for k = c.keep - 2 to 0
-                    if not na(os.get(k))
-                        lv.unshift(Level.new(c.kind, true, os.get(k), ts.get(k), na, na, lvl_name(c.kind, ts.get(k), ds.get(k), true)))
-            lv.unshift(Level.new(c.kind, true, cur_o, cur_t, na, na, lvl_name(c.kind, cur_t, cur_d, true)))
-        else if cur_t != lv.first().x1
-            // A new period opened: drop the oldest beyond the count, add the new open
-            while lv.size() > c.keep - 1
-                lv.pop()
-            lv.unshift(Level.new(c.kind, true, cur_o, cur_t, na, na, lvl_name(c.kind, cur_t, cur_d, true)))
-
-// Evaluated on the higher timeframe: closes of completed periods (index 0 = most recent).
-htf_closes() =>
-    array<float> cs = array.new<float>()
-    array<int>   ds = array.new<int>()
-    array<int>   es = array.new<int>()
-    for i = 1 to MAX_OPENS + 1
-        cs.push(close[i])
-        ds.push(time_tradingday[i])
-        es.push(time_close[i])
-    [cs, ds, es]
-
-// Keeps the last completed period's close plus c.keep - 1 earlier ones, newest first.
-// Lines start on the period's last chart bar (the bar before the new period opened);
-// closes rebuilt on the first bar start at the period's last bar by time instead,
-// which is usually off the left edge. end_t holds the open of the period that
-// followed, to spot the next rollover. Closes have no takes.
-max_bars_back(time, SEARCH_BARS + 1)
-max_bars_back(high, SEARCH_BARS + 1)
-max_bars_back(low, SEARCH_BARS + 1)
-
-// Latest bar of the period starting at pt (searching back from `start` bars ago, at
-// most SEARCH_BARS) whose range contains price p; if none does, the one that came
-// closest. Lets a settlement close start on a candle that actually traded there.
-touch_bar(float p, int pt, int start) =>
-    int   best_t = time[start]
-    float best_d = na
-    int   hit_t  = na
-    for i = start to SEARCH_BARS
-        if na(time[i]) or time[i] < pt
-            break
-        if low[i] <= p and p <= high[i]
-            hit_t := time[i]
-            break
-        float d = p > high[i] ? p - high[i] : low[i] - p
-        if na(best_d) or d < best_d
-            best_d := d
-            best_t := time[i]
-    na(hit_t) ? best_t : hit_t
-
-// Close of the period that just ended, per the Close Price setting: the candle close
-// anchored on a bar that touched it, or the last bar's close (intraday charts only).
-process_close(Cfg c, array<Level> lv, int cur_t, float pc, int pd, int pt) =>
-    var bool init = false
-    int  prev_t = time[1]
-    bool last   = cl_md == "Last Trade" and timeframe.in_seconds() < 86400
-    if c.on and tf_vis(c.tf) and not na(cur_t)
-        if not init
-            init := true
-            [cs, ds, es] = request.security(syminfo.tickerid, c.tf, htf_closes(), lookahead=barmerge.lookahead_on)
-            for k = c.keep - 1 to 0
-                if not na(cs.get(k))
-                    int key = k > 0 ? es.get(k - 1) : cur_t
-                    lv.unshift(Level.new(c.kind, true, cs.get(k), es.get(k) - tf_ms, key, na, lvl_name(c.kind, na, ds.get(k), true)))
-        else if (lv.size() == 0 or cur_t != lv.first().end_t) and not na(pc)
-            while lv.size() > c.keep - 1
-                lv.pop()
-            float px = last ? close[1] : pc
-            int   x  = last ? prev_t : touch_bar(pc, pt, 1)
-            lv.unshift(Level.new(c.kind, true, px, x, cur_t, na, lvl_name(c.kind, na, pd, true)))
-
-// Weekly levels on a monthly chart: a monthly bar spans several weeks, so the levels
-// are rebuilt on the last bar from the weekly candles, takes included. The weekly
-// timeframe is lower than the chart's here, and only lookahead_off returns the latest
-// week inside the monthly bar (lookahead_on returns its first week).
-// On a monthly chart, the bar a weekly level should start on: the month containing
-// the week's open if that bar traded the price, otherwise the month after (a week
-// straddling two months can set its high or low in the second one).
-month_for(int t, float p) =>
-    int r = t
-    for i = 0 to SEARCH_BARS
-        if na(time[i])
-            break
-        if time[i] <= t
-            r := low[i] <= p and p <= high[i] or i == 0 ? time[i] : time[i - 1]
-            break
-    r
-
-process_on_monthly(Cfg c, array<Level> lv, bool show) =>
-    if c.on and show and barstate.islast
-        lv.clear()
-        [cur_t, ch, cl, ce, cd] = request.security(syminfo.tickerid, c.tf, [time, high, low, time_close, time_tradingday], lookahead=barmerge.lookahead_off)
-        [hs, lo, ts, ds] = request.security(syminfo.tickerid, c.tf, htf_hist(), lookahead=barmerge.lookahead_off)
-        for k = c.keep - 1 to 0
-            if not na(hs.get(k))
-                int   t = ts.get(k)
-                int   e = k > 0 ? ts.get(k - 1) : cur_t
-                Level h = Level.new(c.kind, true,  hs.get(k), month_for(t, hs.get(k)), e, na, lvl_name(c.kind, t, ds.get(k), true))
-                Level l = Level.new(c.kind, false, lo.get(k), month_for(t, lo.get(k)), e, na, lvl_name(c.kind, t, ds.get(k), false))
-                if k > 0
-                    for j = k - 1 to 0
-                        if na(h.take_t) and hs.get(j) >= h.price
-                            h.take_t := ts.get(j)
-                        if na(l.take_t) and lo.get(j) <= l.price
-                            l.take_t := ts.get(j)
-                if na(h.take_t) and ch >= h.price
-                    h.take_t := cur_t
-                if na(l.take_t) and cl <= l.price
-                    l.take_t := cur_t
-                lv.unshift(l)
-                lv.unshift(h)
-        // A week whose session has closed (e.g. over the weekend) counts as completed
-        if not na(ce) and chart_now() >= ce and not na(ch)
-            lv.unshift(Level.new(c.kind, false, cl, month_for(cur_t, cl), ce, na, lvl_name(c.kind, cur_t, cd, false)))
-            lv.unshift(Level.new(c.kind, true,  ch, month_for(cur_t, ch), ce, na, lvl_name(c.kind, cur_t, cd, true)))
-            while lv.size() > c.keep * 2
-                lv.pop()
-
-// Weekly Open on a monthly chart: the weekly timeframe is lower than the chart's, so
-// it is read on the last bar with lookahead_off, which returns the latest week.
-process_open_on_monthly(Cfg c, array<Level> lv, bool show) =>
-    if c.on and show and barstate.islast
-        lv.clear()
-        [t, o] = request.security(syminfo.tickerid, c.tf, [time, open], lookahead=barmerge.lookahead_off)
-        if not na(o)
-            lv.push(Level.new(c.kind, true, o, t, na, na, lvl_name(c.kind, t, na, true)))
-
-// TradingView keeps a day/week/month "in progress" until the next one opens. Once
-// its session has closed (weekends, the daily break, holidays) it is treated as
-// completed: these build its levels on the last bar for display only, so nothing is
-// stored twice when the next period opens. 24/7 markets never get here: their
-// period closes the moment the next one starts.
-// The bar of the period starting at pt (searching back from `start` bars ago, at
-// most SEARCH_BARS) to start a level at price p on, or na: the earliest bar whose
-// high (or low) equals p, else the latest bar whose range contains p. Used when the
-// bar with the period's running extreme doesn't match the higher-timeframe price:
-// a weekly bar that straddles two months carries the next month's high/low, and
-// the month's own extreme can sit inside such a week without being its extreme.
-match_bar(float p, int pt, int start, bool hi) =>
-    int exact = na
-    int cover = na
-    for i = start to SEARCH_BARS
-        if na(time[i]) or time[i] < pt
-            break
-        if math.abs((hi ? high[i] : low[i]) - p) < tol
-            exact := time[i]
-        if na(cover) and low[i] - tol <= p and p <= high[i] + tol
-            cover := time[i]
-    na(exact) ? cover : exact
-
-period_closed(int tclose) =>
-    barstate.islast and not na(tclose) and chart_now() >= tclose
-
-rolled_hl(Cfg c, Tracker tr, int cur_t, float h0, float l0, int td0, int tclose) =>
-    array<Level> out = array.new<Level>()
-    if c.on and tf_vis(c.tf) and not na(cur_t) and not na(h0) and period_closed(tclose)
-        bool seen = tr.cur_t == cur_t
-        bool nest = tr.full and not (timeframe.isweekly and c.kind == 0)
-        int  hx   = seen and (nest or math.abs(tr.hi - h0) < tol) ? tr.hi_t : nz(match_bar(h0, cur_t, 0, true), cur_t)
-        int  lx   = seen and (nest or math.abs(tr.lo - l0) < tol) ? tr.lo_t : nz(match_bar(l0, cur_t, 0, false), cur_t)
-        out.push(Level.new(c.kind, true,  h0, hx, tclose, na, lvl_name(c.kind, cur_t, td0, true)))
-        out.push(Level.new(c.kind, false, l0, lx, tclose, na, lvl_name(c.kind, cur_t, td0, false)))
-    out
-
-rolled_close(Cfg c, int cur_t, float c0, int td0, int tclose) =>
-    array<Level> out = array.new<Level>()
-    if c.on and tf_vis(c.tf) and not na(cur_t) and not na(c0) and period_closed(tclose)
-        bool last = cl_md == "Last Trade" and timeframe.in_seconds() < 86400
-        out.push(Level.new(c.kind, true, last ? close : c0, last ? time : touch_bar(c0, cur_t, 0), tclose, na,
-                           lvl_name(c.kind, na, td0, true)))
-    out
-
-// Levels to draw for one type: a just-closed period first, then the stored ones,
-// up to n in all.
-with_rolled(array<Level> rolled, array<Level> lv, int n) =>
-    array<Level> out = array.copy(rolled)
-    for x in lv
-        if out.size() >= n
-            break
-        out.push(x)
-    out
-
-// Adds completed periods, tracks the period in progress and marks takes. cur_t is the
-// open of the period in progress; hp/lp/pt/pd describe the last completed period.
-process(Cfg c, array<Level> lv, Tracker tr, int cur_t, float hp, float lp, int pt, int pd) =>
-    if c.on and tf_vis(c.tf) and not na(cur_t)
-        if na(tr.cur_t)
-            // First bar: rebuild completed periods from the higher timeframe. The bars
-            // that set these prices aren't loaded, so lines start at each period's open.
-            // Requested only here: returning the arrays on every bar is too slow.
-            [hs, lo, ts, ds] = request.security(syminfo.tickerid, c.tf, htf_hist(), lookahead=barmerge.lookahead_on)
-            for k = c.keep - 1 to 0
-                if not na(hs.get(k))
-                    int   t   = ts.get(k)
-                    int   td  = ds.get(k)
-                    int   e_t = k > 0 ? ts.get(k - 1) : cur_t
-                    Level h   = Level.new(c.kind, true,  hs.get(k), t, e_t, na, lvl_name(c.kind, t, td, true))
-                    Level l   = Level.new(c.kind, false, lo.get(k), t, e_t, na, lvl_name(c.kind, t, td, false))
-                    if k > 0
-                        for j = k - 1 to 0
-                            if na(h.take_t) and hs.get(j) >= h.price
-                                h.take_t := ts.get(j)
-                            if na(l.take_t) and lo.get(j) <= l.price
-                                l.take_t := ts.get(j)
-                    lv.unshift(l)
-                    lv.unshift(h)
-        else if cur_t != tr.cur_t and not na(hp)
-            // A period just closed. Anchor at the bar that set each price. If the whole
-            // period is loaded and the chart's bars fit inside it, that is the chart's
-            // own high/low bar even when the higher-timeframe candle differs by a few
-            // ticks (TradingView's FX daily and intraday feeds can). Weekly bars can
-            // straddle two months, so there a monthly level needs a matching price:
-            // the period's bar with exactly that high/low. Otherwise fall back to
-            // the period's open.
-            bool seen = pt == tr.cur_t
-            bool nest = tr.full and not (timeframe.isweekly and c.kind == 0)
-            int  hx   = seen and (nest or math.abs(tr.hi - hp) < tol) ? tr.hi_t : nz(match_bar(hp, pt, 1, true), pt)
-            int  lx   = seen and (nest or math.abs(tr.lo - lp) < tol) ? tr.lo_t : nz(match_bar(lp, pt, 1, false), pt)
-            lv.unshift(Level.new(c.kind, false, lp, lx, cur_t, na, lvl_name(c.kind, pt, pd, false)))
-            lv.unshift(Level.new(c.kind, true,  hp, hx, cur_t, na, lvl_name(c.kind, pt, pd, true)))
-            while lv.size() > c.keep * 2
-                lv.pop()
-            log.info("{0}: {1} / {2}", lv.get(0).name,
-                     str.tostring(hp, format.mintick), str.tostring(lp, format.mintick))
-        // na(tr.cur_t) is needed: any comparison with na is false in Pine
-        if na(tr.cur_t) or cur_t != tr.cur_t
-            tr.full  := not na(tr.cur_t)
-            tr.cur_t := cur_t
-            tr.hi    := high
-            tr.hi_t  := time
-            tr.lo    := low
-            tr.lo_t  := time
-        else
-            if high > tr.hi
-                tr.hi   := high
-                tr.hi_t := time
-            if low < tr.lo
-                tr.lo   := low
-                tr.lo_t := time
-        for x in lv
-            if na(x.take_t) and time >= x.end_t
-                if x.is_hi ? high >= x.price : low <= x.price
-                    x.take_t := time
-
-// ===========================================================================
-// STATE
-// ===========================================================================
-// Built every bar (not var). Colors go through live(): a drawing colored straight
-// from an input.color is drawn from a TradingView palette slot, and that slot kept
-// the old color after the input changed (1.14.0: the input held the new color,
-// the drawings still showed the old one). A rebuilt color is sent with the drawing
-// itself, so there is no slot to go stale. Same fix as Opening Gaps 1.8.3.
+// A drawing colored straight from an input uses a palette slot that can keep the old
+// color after a change. A rebuilt color travels with the drawing.
 live(color c) => color.new(c, color.t(c))
 
-Cfg m_cfg  = Cfg.new(0, "M", m_on, m_keep, live(m_lcol), m_lsty, m_lw, live(m_tcol), m_tsz, m_take, live(m_lcol2), m_lsty2, m_lw2, live(m_tcol2), m_tsz2, m_tb, m_tb2)
-Cfg w_cfg  = Cfg.new(1, "W", w_on, w_keep, live(w_lcol), w_lsty, w_lw, live(w_tcol), w_tsz, w_take, live(w_lcol2), w_lsty2, w_lw2, live(w_tcol2), w_tsz2, w_tb, w_tb2)
-Cfg d_cfg  = Cfg.new(2, "D", d_on, d_keep, live(d_lcol), d_lsty, d_lw, live(d_tcol), d_tsz, d_take, live(d_lcol2), d_lsty2, d_lw2, live(d_tcol2), d_tsz2, d_tb, d_tb2)
-Cfg mo_cfg = Cfg.new(3, "M", mo_on, mo_prev + 1, live(mo_lcol), mo_lsty, mo_lw, live(mo_tcol), mo_tsz, "Keep", na, na, na, na, na, mo_tb)
-Cfg wo_cfg = Cfg.new(4, "W", wo_on, 1, live(wo_lcol), wo_lsty, wo_lw, live(wo_tcol), wo_tsz, "Keep", na, na, na, na, na, wo_tb)
-Cfg mc_cfg = Cfg.new(5, "M", mc_on, mc_prev + 1, live(mc_lcol), mc_lsty, mc_lw, live(mc_tcol), mc_tsz, "Keep", na, na, na, na, na, mc_tb)
-Cfg pc_cfg = Cfg.new(6, "D", pc_on, 1, live(pc_lcol), pc_lsty, pc_lw, live(pc_tcol), pc_tsz, "Keep", na, na, na, na, na, pc_tb)
-Cfg do_cfg = Cfg.new(7, "D", do_on, 1, live(do_lcol), do_lsty, do_lw, live(do_tcol), do_tsz, "Keep", na, na, na, na, na, do_tb)
-Cfg mn_cfg = Cfg.new(9, "D", mn_on, 1, live(mn_lcol), mn_lsty, mn_lw, live(mn_tcol), mn_tsz, "Keep", na, na, na, na, na, mn_tb)
-Cfg pm_cfg = Cfg.new(8, "D", pm_on, 1, live(pm_lcol), pm_lsty, pm_lw, live(pm_tcol), pm_tsz, pm_take, live(pm_lcol2), pm_lsty2, pm_lw2, live(pm_tcol2), pm_tsz2, pm_tb, pm_tb2)
+// Price as TradingView shows it, including CBOT's fractions: ZB 106'03, ZN 105'12'5,
+// corn 464'2
+fmt_px(float p) =>
+    int ps = syminfo.pricescale
+    if not array.from(4, 8, 16, 32, 64, 128, 256).includes(ps)
+        str.tostring(p, format.mintick)
+    else
+        float a = math.abs(p) + 1e-9
+        int   w = int(a)
+        float n = (a - w) * math.min(ps, 32)
+        string s = str.tostring(int(ps <= 32 ? math.round(n) : n), ps >= 16 ? "00" : "0")
+        (p < 0 ? "-" : "") + str.tostring(w) + "'" + s + (ps > 32 ? "'" + str.tostring(int((n - int(n)) * 10 + 1e-6)) : "")
 
-var array<Level> m_lv = array.new<Level>()
-var array<Level> w_lv = array.new<Level>()
-var array<Level> d_lv = array.new<Level>()
-var array<Level> mo_lv = array.new<Level>()
-var array<Level> wo_lv = array.new<Level>()
-var array<Level> mc_lv = array.new<Level>()
-var array<Level> pc_lv = array.new<Level>()
+var array<line>  lns   = array.new<line>()
+var array<label> lbs   = array.new<label>()
+var array<Mark>  marks = array.new<Mark>()
 
-var Tracker m_tr = Tracker.new()
-var Tracker w_tr = Tracker.new()
-var Tracker d_tr = Tracker.new()
+add(bool on, float p, int t, int x, string name, bool dated, color lcol, string lsty, int lw, color tcol, string tsz, string tpos, bool bold, int ses = -1) =>
+    bool hidden = ses >= 0 and ses_mode == "Current session only" and ses != ses_now
+    if on and not na(p) and not hidden
+        string txt = name + (dated ? " " + str.format_time(t, "MM/dd", TZ) : "") + (show_px ? " (" + fmt_px(p) + ")" : "")
+        marks.push(Mark.new(p, x, txt, live(lcol), lsty, lw, live(tcol), tsz, tpos, bold))
 
-var array<line>  lns = array.new<line>()
-var array<label> lbs = array.new<label>()
-
-// Open time of every chart bar, to snap higher-timeframe times onto the bar that
-// contains them. With xloc.bar_time TradingView puts a time that falls inside a bar
-// on the NEXT bar, e.g. a week inside a monthly candle would start a month late.
-var array<int> bar_ts = array.new<int>()
-bar_ts.push(time)
-if bar_ts.size() > 90000
-    bar_ts.shift()
-
-snap(int t) =>
-    int n = bar_ts.size()
-    int r = t
-    if not na(t) and n > 0 and t >= bar_ts.first() and t < bar_ts.last()
-        int lo = 0
-        int hi = n - 1
-        while lo < hi
-            int mid = int(math.ceil((lo + hi) / 2.0))
-            if bar_ts.get(mid) <= t
-                lo := mid
+// A set of highs and lows. Untaken (or kept) ones join the label column; with Stop at
+// take, a taken one is drawn here in full, with its label at the middle of the line.
+add_levels(array<Level> a, string take, bool abbr, color hc, string hs, int hwd, color htc, string hsz, bool hb, color lc, string lst, int lw, color ltc, string lsz, bool lb) =>
+    for v in a
+        bool taken = not na(v.take)
+        if not (taken and take == "Remove")
+            string nm   = abbr ? v.name : str.substring(v.name, 0, str.length(v.name) - 1) + (v.hi ? "High" : "Low")
+            string txt  = nm + (show_px ? " (" + fmt_px(v.price) + ")" : "")
+            color  lcol = live(v.hi ? hc : lc)
+            color  tcol = live(v.hi ? htc : ltc)
+            string lsty = v.hi ? hs : lst
+            int    wid  = v.hi ? hwd : lw
+            string tsz  = v.hi ? hsz : lsz
+            bool   bold = v.hi ? hb : lb
+            if taken and take == "Stop at take"
+                lns.push(line.new(v.x, v.price, v.take, v.price, xloc=xloc.bar_time, color=lcol, style=f_style(lsty), width=wid))
+                lbs.push(label.new(int(math.avg(v.x, v.take)), v.price, txt, xloc=xloc.bar_time, style=v.hi ? label.style_label_down : label.style_label_up,
+                                   color=color.new(color.white, 100), textcolor=tcol, size=f_size(tsz), text_formatting=bold ? text.format_bold : text.format_none))
             else
-                hi := mid - 1
-        // A time in a gap between bars (e.g. a weekend, or a minute with no trades)
-        // belongs to the next bar, not the one before the gap
-        // (daily and lower; weekly/monthly bars vary in length and have no such gaps)
-        r := tf_ms <= 86400000 and t >= bar_ts.get(lo) + tf_ms and lo < n - 1 ? bar_ts.get(lo + 1) : bar_ts.get(lo)
-    else if not na(t) and n > 0 and t >= bar_ts.last()
-        r := bar_ts.last()
-    r
+                marks.push(Mark.new(v.price, v.x, txt, lcol, lsty, wid, tcol, tsz, "Middle", bold))
 
-// High and low of the bars in view; the script recalculates when the view changes
+// Visible price range, for the label spacing
 var float vis_hi = na
 var float vis_lo = na
 if time >= chart.left_visible_bar_time and time <= chart.right_visible_bar_time
     vis_hi := na(vis_hi) ? high : math.max(vis_hi, high)
-    vis_lo := na(vis_lo) ? low  : math.min(vis_lo, low)
+    vis_lo := na(vis_lo) ? low : math.min(vis_lo, low)
 
-cfg_of(int kind) =>
-    switch kind
-        0 => m_cfg
-        1 => w_cfg
-        2 => d_cfg
-        3 => mo_cfg
-        4 => wo_cfg
-        5 => mc_cfg
-        6 => pc_cfg
-        7 => do_cfg
-        8 => pm_cfg
-        =>   mn_cfg
-
-collect(array<Level> dst, array<Level> src) =>
-    for x in src
-        if not (cfg_of(x.kind).take == "Remove" and not na(x.take_t))
-            dst.push(x)
-
-// ===========================================================================
-// PROCESSING
-// ===========================================================================
-// Hidden types request the chart's own timeframe, since a lower one isn't allowed
-string m_req = tf_vis("M") ? "M" : timeframe.period
-bool   w_monthly = w_on_m and timeframe.ismonthly   // weekly levels drawn on a monthly chart
-string w_req = tf_vis("W") ? "W" : timeframe.period
-string d_req = tf_vis("D") ? "D" : timeframe.period
-
-// Open of the period in progress, and the last completed period
-htf_last() =>
-    [time, high[1], low[1], time[1], time_tradingday[1]]
-
-[m_t, m_h, m_l, m_pt, m_pd] = request.security(syminfo.tickerid, m_req, htf_last(), lookahead=barmerge.lookahead_on)
-[w_t, w_h, w_l, w_pt, w_pd] = request.security(syminfo.tickerid, w_req, htf_last(), lookahead=barmerge.lookahead_on)
-[d_t, d_h, d_l, d_pt, d_pd] = request.security(syminfo.tickerid, d_req, htf_last(), lookahead=barmerge.lookahead_on)
-d_c1 = request.security(syminfo.tickerid, d_req, close[1], lookahead=barmerge.lookahead_on)
-[m_h0, m_l0, m_d0, m_o0, m_c1] = request.security(syminfo.tickerid, m_req, [high, low, time_tradingday, open, close[1]], lookahead=barmerge.lookahead_on)
-[w_o0, w_d0] = request.security(syminfo.tickerid, w_req, [open, time_tradingday], lookahead=barmerge.lookahead_on)
-// The period in progress as it stands (final once its session has closed)
-[m_c0, m_tc] = request.security(syminfo.tickerid, m_req, [close, time_close], lookahead=barmerge.lookahead_on)
-[w_h0, w_l0, w_tc] = request.security(syminfo.tickerid, w_req, [high, low, time_close], lookahead=barmerge.lookahead_on)
-[d_h0, d_l0, d_c0, d_tc, d_d0] = request.security(syminfo.tickerid, d_req, [high, low, close, time_close, time_tradingday], lookahead=barmerge.lookahead_on)
-
-process(m_cfg, m_lv, m_tr, m_t, m_h, m_l, m_pt, m_pd)
-process(w_cfg, w_lv, w_tr, w_t, w_h, w_l, w_pt, w_pd)
-process_on_monthly(w_cfg, w_lv, w_monthly)
-process(d_cfg, d_lv, d_tr, d_t, d_h, d_l, d_pt, d_pd)
-process_open(mo_cfg, mo_lv, m_t, m_o0, m_d0)
-process_open(wo_cfg, wo_lv, w_t, w_o0, w_d0)
-process_open_on_monthly(wo_cfg, wo_lv, wo_on_m and timeframe.ismonthly)
-process_close(mc_cfg, mc_lv, m_t, m_c1, m_pd, m_pt)
-process_close(pc_cfg, pc_lv, d_t, d_c1, d_pd, d_pt)
-
-// Daily Open and Premarket, from 1-minute candles. Below 1 minute the chart's own
-// bars are used, since a 1-minute request there would only update once a minute.
-bool odd_chart = timeframe.isticks or chart.is_range
-bool do_vis    = do_on and not odd_chart and timeframe.in_seconds() <= 86400
-bool pm_vis    = pm_on and not odd_chart and timeframe.in_seconds() <= 4 * 3600
-bool mn_vis    = mn_on and not odd_chart and timeframe.in_seconds() <= 4 * 3600
-
-// ===========================================================================
-// DRAWING
-// ===========================================================================
-// Redrawn from scratch on the last bar. Every level gets its own line and label,
-// even when several share a price.
 if barstate.islast
-    for l in lns
-        l.delete()
-    for lb in lbs
-        lb.delete()
-    lns.clear()
-    lbs.clear()
+    while lns.size() > 0
+        lns.pop().delete()
+    while lbs.size() > 0
+        lbs.pop().delete()
+    marks.clear()
+    add_levels(hm_lv, hm_take, hm_abbr, hmh_lcol, hmh_lsty, hmh_lw, hmh_tcol, hmh_tsz, hmh_tb, hml_lcol, hml_lsty, hml_lw, hml_tcol, hml_tsz, hml_tb)
+    add_levels(hw_lv, hw_take, hw_abbr, hwh_lcol, hwh_lsty, hwh_lw, hwh_tcol, hwh_tsz, hwh_tb, hwl_lcol, hwl_lsty, hwl_lw, hwl_tcol, hwl_tsz, hwl_tb)
+    add_levels(hd_lv, hd_take, hd_abbr, hdh_lcol, hdh_lsty, hdh_lw, hdh_tcol, hdh_tsz, hdh_tb, hdl_lcol, hdl_lsty, hdl_lw, hdl_tcol, hdl_tsz, hdl_tb)
+    add(yr_on, yr_p, yr_t, yr_x, yr_abbr ? "TYO" : "True Yearly Open", yr_date, yr_lcol, yr_lsty, yr_lw, yr_tcol, yr_tsz, yr_tpos, yr_tb)
+    add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
+    add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
+    add(dy_on, dy_p, dy_t, dy_x, (dy_abbr ? "TDO" : "True Day Open") + (dy_mid ? " / Midnight Open" : ""), dy_date, dy_lcol, dy_lsty, dy_lw, dy_tcol, dy_tsz, dy_tpos, dy_tb)
+    add(as_on, as_p, as_t, as_x, as_abbr ? "TSO - Asia" : "True Session Open - Asia", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
+    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TSO - London" : "True Session Open - London", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
+    add(am_on, am_p, am_t, am_x, am_abbr ? "TSO - NY AM" : "True Session Open - NY AM", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
+    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TSO - NY PM" : "True Session Open - NY PM", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
 
-    array<Level> m_show  = with_rolled(rolled_hl(m_cfg, m_tr, m_t, m_h0, m_l0, m_d0, m_tc), m_lv, m_cfg.keep * 2)
-    array<Level> w_show  = w_monthly ? w_lv : with_rolled(rolled_hl(w_cfg, w_tr, w_t, w_h0, w_l0, w_d0, w_tc), w_lv, w_cfg.keep * 2)
-    array<Level> d_show  = with_rolled(rolled_hl(d_cfg, d_tr, d_t, d_h0, d_l0, d_d0, d_tc), d_lv, d_cfg.keep * 2)
-    array<Level> mc_show = with_rolled(rolled_close(mc_cfg, m_t, m_c0, m_d0, m_tc), mc_lv, mc_cfg.keep)
-    array<Level> pc_show = with_rolled(rolled_close(pc_cfg, d_t, d_c0, d_d0, d_tc), pc_lv, pc_cfg.keep)
+    int n = marks.size()
+    if n > 0
+        float view = nz(vis_hi - vis_lo)
+        float gap  = math.max(view * lbl_gap / 100, syminfo.mintick / 2)
 
-    array<Level> all = array.new<Level>()
-    // The last completed week is labelled without its date; older weeks keep it.
-    // Its high and low share end_t (the open of the week after).
-    int wk_last = w_show.size() > 0 ? w_show.first().end_t : na
-    collect(all, m_show)
-    collect(all, w_show)
-    collect(all, d_show)
-    collect(all, mo_lv)
-    collect(all, wo_lv)
-    collect(all, mc_show)
-    collect(all, pc_show)
-    array<Level> do_show = array.new<Level>()
-    float do_px = secs ? c_opx : r_opx
-    if do_vis and not na(do_px)
-        do_show.push(Level.new(7, true, do_px, secs ? c_ot : r_ot, na, na, "Daily Open"))
-    collect(all, do_show)
-    array<Level> pm_show = array.new<Level>()
-    float pm_h = secs ? c_h : r_h
-    float pm_l = secs ? c_l : r_l
-    if pm_vis and not na(pm_h)
-        int pm_e = secs ? c_e : r_e
-        pm_show.push(Level.new(8, true,  pm_h, secs ? c_ht : r_ht, pm_e, secs ? c_htk : r_htk, "Premarket High"))
-        pm_show.push(Level.new(8, false, pm_l, secs ? c_lt : r_lt, pm_e, secs ? c_ltk : r_ltk, "Premarket Low"))
-    collect(all, pm_show)
-    array<Level> mn_show = array.new<Level>()
-    float mn_px = secs ? c_npx : r_npx
-    if mn_vis and not na(mn_px)
-        mn_show.push(Level.new(9, true, mn_px, secs ? c_nt : r_nt, na, na, "Midnight Open"))
-    collect(all, mn_show)
-
-    // Past the current bar, positions are counted in bars (xloc.bar_index): a time
-    // offset would collapse into the next session open whenever it lands in a market
-    // break (weekends, the daily halt). Up to the current bar lines stay time-based,
-    // so a level can start any distance back. An untaken line is therefore drawn in
-    // two parts that meet at the current bar.
-    int x_lbl = bar_index + lbl_off
-    int x_ldr = bar_index + math.max(lbl_off - LEAD_BARS, 0)   // where a leader starts
-    array<label> col    = array.new<label>()   // labels sitting at x_lbl
-    array<line>  col_ln = array.new<line>()
-    array<float> col_y  = array.new<float>()
-    array<float> col_k  = array.new<float>()
-    array<color> col_c  = array.new<color>()
-    array<string> col_s = array.new<string>()   // line style and width, reused by leaders
-    array<int>   col_w  = array.new<int>()
-    for a in all
-        string nm   = a.kind == 1 and a.end_t == wk_last ? "Previous Weekly " + (a.is_hi ? "High" : "Low") : a.name
-        string txt  = nm + (show_px ? " (" + fmt_px(a.price) + ")" : "")
-        Cfg    c    = cfg_of(a.kind)
-        bool   lo   = not a.is_hi and (a.kind <= 2 or a.kind == 8)   // lows of highs/lows types use the low style
-        color  lcol = lo ? c.lcol2 : c.lcol
-        color  tcol = lo ? c.tcol2 : c.tcol
-        string lsty = lo ? c.lsty2 : c.lsty
-        int    lw   = lo ? c.lw2 : c.lw
-        bool   stop = c.take == "Stop at take" and not na(a.take_t)
-        int    x1   = snap(a.x1)
-        int    x2   = stop ? snap(a.take_t) : time
-        string sty  = stop ? (a.is_hi ? label.style_label_down : label.style_label_up) : label.style_label_left
-        line   ln   = line.new(x1, a.price, x2, a.price, xloc=xloc.bar_time,
-                               color=lcol, style=ls(lsty), width=lw)
-        line   fut  = stop ? na : line.new(bar_index, a.price, x_lbl, a.price, xloc=xloc.bar_index,
-                                           color=lcol, style=ls(lsty), width=lw)
-        label  lb   = stop ? label.new(int((x1 + x2) / 2), a.price, txt, xloc=xloc.bar_time, style=sty,
-                                       color=color.new(color.white, 100), textcolor=tcol,
-                                       size=lbl_sz(lo ? c.tsz2 : c.tsz), textalign=text.align_left,
-                                       text_formatting=(lo ? c.bold2 : c.bold) ? text.format_bold : text.format_none)
-                       : label.new(x_lbl, a.price, txt, xloc=xloc.bar_index, style=sty,
-                                color=color.new(color.white, 100), textcolor=tcol,
-                                size=lbl_sz(lo ? c.tsz2 : c.tsz), textalign=text.align_left,
-                                text_formatting=(lo ? c.bold2 : c.bold) ? text.format_bold : text.format_none)
-        lns.push(ln)
-        lbs.push(lb)
-        if not stop
-            lns.push(fut)
-            col.push(lb)
-            col_ln.push(fut)
-            col_y.push(a.price)
-            col_k.push(a.price - a.kind * tol / 4)   // ties: longer period on top
-            col_c.push(lcol)
-            col_s.push(lsty)
-            col_w.push(lw)
-
-    // Labels closer than one label height (thr) are spaced out evenly around their
-    // prices, highest at the top. Each moved label gets a short leader from the end
-    // of its line, which then stops LEAD_BARS short of the label. Labels with room
-    // stay on their line. Works top-down in blocks: a label that overlaps the block
-    // above joins it, and the block is re-centred on its members' prices (which can
-    // make it overlap the next block up, so merging repeats).
-    float thr = math.max(nz(vis_hi - vis_lo) * lbl_gap / 100, tol)
-    int   n   = col.size()
-    if n > 1
-        array<int>   ord   = col_k.sort_indices(order.descending)
-        array<float> b_top = array.new<float>()   // y of each block's first label
-        array<float> b_sum = array.new<float>()   // sum of its members' prices
-        array<int>   b_len = array.new<int>()
+        // Highest price first; equal prices keep the order added above
+        array<int> ord = array.new<int>()
         for i = 0 to n - 1
-            float p = col_y.get(ord.get(i))
-            b_top.push(p)
-            b_sum.push(p)
-            b_len.push(1)
-            while b_top.size() > 1
-                int   m      = b_top.size()
-                float above  = b_top.get(m - 2) - (b_len.get(m - 2) - 1) * thr   // lowest y of block above
-                if b_top.get(m - 1) > above - thr
-                    float sum = b_sum.get(m - 2) + b_sum.get(m - 1)
-                    int   len = b_len.get(m - 2) + b_len.get(m - 1)
-                    b_top.pop()
-                    b_sum.pop()
-                    b_len.pop()
-                    b_top.set(m - 2, sum / len + (len - 1) * thr / 2)
-                    b_sum.set(m - 2, sum)
-                    b_len.set(m - 2, len)
-                else
-                    break
-        int k = 0
-        for b = 0 to b_top.size() - 1
-            for r = 0 to b_len.get(b) - 1
-                int   idx = ord.get(k)
-                float y   = b_top.get(b) - r * thr
-                float p   = col_y.get(idx)
-                // "Moved" is judged against the label height, not the tick: on a
-                // coarse tick (ZB's 1/32) half a tick can be a whole label, and a
-                // label left on its price then sits on its neighbour.
-                if math.abs(y - p) > thr / 100
-                    line ln = col_ln.get(idx)
-                    ln.set_x2(x_ldr)
-                    col.get(idx).set_y(y)
-                    lns.push(line.new(x_ldr, p, x_lbl, y, xloc=xloc.bar_index,
-                                      color=col_c.get(idx), style=ls(col_s.get(idx)), width=col_w.get(idx)))
+            int k = 0
+            while k < ord.size() and marks.get(ord.get(math.min(k, ord.size() - 1))).price >= marks.get(i).price
                 k += 1
+            ord.insert(k, i)
+
+        // Label heights: push each label down to clear the one above, then shift
+        // every touching group so it is centred on its own prices
+        array<float> ys = array.new<float>()
+        for i in ord
+            ys.push(marks.get(i).price)
+        int seen = 0
+        for y in ys
+            if y >= vis_lo and y <= vis_hi
+                seen += 1
+        if spread_on and n > 1 and not (crowd_off and seen * gap > view)
+            array<float> mid  = array.new<float>()   // centre of each group
+            array<int>   cnt  = array.new<int>()     // labels in each group
+            for y in ys
+                mid.push(y)
+                cnt.push(1)
+                bool again = mid.size() > 1
+                while again
+                    int   m  = mid.size()
+                    float c1 = mid.get(m - 2)
+                    float c2 = mid.get(m - 1)
+                    int   n1 = cnt.get(m - 2)
+                    int   n2 = cnt.get(m - 1)
+                    if c1 - c2 < (n1 + n2) * gap / 2
+                        mid.pop()
+                        cnt.pop()
+                        mid.set(m - 2, (c1 * n1 + c2 * n2) / (n1 + n2))
+                        cnt.set(m - 2, n1 + n2)
+                        again := m > 2
+                    else
+                        again := false
+            int j = 0
+            for g = 0 to mid.size() - 1
+                int size = cnt.get(g)
+                for r = 0 to size - 1
+                    float y = mid.get(g) + ((size - 1) / 2.0 - r) * gap
+                    if max_move == 0 or math.abs(y - ys.get(j)) <= max_move * gap
+                        ys.set(j, y)
+                    j += 1
+
+        // Up to the current bar lines are placed by time, so a level can start any
+        // distance back. Past it they are placed by bar count.
+        int x_lbl = bar_index + lbl_off
+        int x_ldr = bar_index + math.max(lbl_off - 3, 0)
+        for j = 0 to n - 1
+            Mark  m     = marks.get(ord.get(j))
+            float y     = ys.get(j)
+            bool  moved = math.abs(y - m.price) > gap / 100
+            if m.x < time
+                lns.push(line.new(m.x, m.price, time, m.price, xloc=xloc.bar_time, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lns.push(line.new(bar_index, m.price, moved ? x_ldr : x_lbl, m.price, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            if moved
+                lns.push(line.new(x_ldr, m.price, x_lbl, y, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lbs.push(label.new(x_lbl, y, m.txt, style=f_place(m.tpos), color=color.new(color.white, 100), textcolor=m.tcol,
+                               size=f_size(m.tsz), textalign=text.align_left, text_formatting=m.bold ? text.format_bold : text.format_none))
