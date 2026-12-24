@@ -116,7 +116,7 @@ window.
 | Section | Settings (default) |
 |---|---|
 | General | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). These apply to every level |
-| Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (off) |
+| Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (on) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
 | Premarket High / Low | Show (on), High and Low each with line color, type, width and text color, size, Bold (red `#F23645`, Solid, 1, Small, Bold), When Taken (Keep), Abbreviate (off). Last in the settings window |
@@ -126,6 +126,7 @@ window.
 
 | Version | Change |
 |---|---|
+| 2.1.2 | Abbreviate is on by default for the previous monthly, weekly and daily highs and lows |
 | 2.1.1 | Premarket abbreviations are `PMKT-H` / `PMKT-L`, so they can't be confused with the previous month's `PMH` / `PML` |
 | 2.1.0 | Premarket High / Low (07:00-09:00 New York), cleared when the new trading day opens at 18:00, with When Taken and Abbreviate |
 | 2.0.2 | True Monthly Open on daily and higher charts reads 4-hour candles again; 2.0.1 gave a different price on 24-hour markets such as BTC |

@@ -1,5 +1,5 @@
 //@version=6
-indicator("Key Levels 2.1.1", shorttitle="Key Levels", overlay=true,
+indicator("Key Levels 2.1.2", shorttitle="Key Levels", overlay=true,
           max_lines_count=200, max_labels_count=100)
 
 // Two separate sets of levels in one indicator:
@@ -49,7 +49,7 @@ string hml_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","La
 bool   hml_tb   = input.bool(true, "Bold", group=G_HM, display=display.none, inline="hm4")
 string hm_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HM, display=display.none,
     tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
-bool   hm_abbr  = input.bool(false, "Abbreviate (PMH / PML)", group=G_HM, display=display.none,
+bool   hm_abbr  = input.bool(true, "Abbreviate (PMH / PML)", group=G_HM, display=display.none,
     tooltip="Jul 2026 PMH instead of Jul 2026 Previous Monthly High.")
 
 string G_HW = "Previous Weekly High / Low"
@@ -69,7 +69,7 @@ string hwl_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","La
 bool   hwl_tb   = input.bool(true, "Bold", group=G_HW, display=display.none, inline="hw4")
 string hw_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HW, display=display.none,
     tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
-bool   hw_abbr  = input.bool(false, "Abbreviate (PWH / PWL)", group=G_HW, display=display.none,
+bool   hw_abbr  = input.bool(true, "Abbreviate (PWH / PWL)", group=G_HW, display=display.none,
     tooltip="PWH instead of Previous Weekly High.")
 bool   hw_on_m  = input.bool(true, "Show on Monthly Chart", group=G_HW, display=display.none)
 
@@ -91,7 +91,7 @@ string hdl_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","La
 bool   hdl_tb   = input.bool(true, "Bold", group=G_HD, display=display.none, inline="hd4")
 string hd_take  = input.string("Keep", "When Taken", options=["Keep","Stop at take","Remove"], group=G_HD, display=display.none,
     tooltip="What happens once price trades through one of these levels (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for a high and below it for a low. Remove: the line and label are deleted.")
-bool   hd_abbr  = input.bool(false, "Abbreviate (PDH / PDL)", group=G_HD, display=display.none,
+bool   hd_abbr  = input.bool(true, "Abbreviate (PDH / PDL)", group=G_HD, display=display.none,
     tooltip="Thu 12/10 PDH instead of Thu 12/10 Previous Daily High.")
 
 // ===========================================================================
