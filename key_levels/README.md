@@ -2,7 +2,8 @@
 
 Two separate sets of levels in one indicator, with their labels spaced together:
 
-- **Key Levels:** previous monthly, weekly and daily highs and lows.
+- **Key Levels:** previous monthly, weekly and daily highs and lows, and the premarket
+  high and low.
 - **True Opens:** the eight Quarterly Theory true opens.
 
 Built for live trading and Bar Replay. All times are New York. It replaces
@@ -36,6 +37,20 @@ the Git tag `true-opens-0.3.2`.
 | Keep (default) | The line runs on to its label |
 | Stop at take | The line ends at the candle that took it, with the label at its middle, above a high and below a low |
 | Remove | The line and label are deleted |
+
+## Premarket high and low
+
+`Premarket High` and `Premarket Low`, or `PMKT-H` / `PMKT-L` abbreviated: the high and
+low between 07:00 and 09:00 New York.
+
+- They appear at 07:00, follow new highs and lows until 09:00, then hold until the new
+  trading day opens at 18:00. From 18:00 to 07:00 there are none.
+- Each line starts on the chart's candle that set the price (the first one, if the
+  price was reached more than once).
+- Takes count from 09:00. **When Taken** works as above.
+- Shown on 4-hour and lower charts, not on range or tick charts. On charts above 15
+  minutes the prices come from the smaller candles inside each bar, so a 4-hour bar
+  that doesn't line up with 07:00 and 09:00 still gives the right prices.
 
 ## True opens
 
@@ -104,12 +119,15 @@ window.
 | Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (off) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
+| Premarket High / Low | Show (on), High and Low each with line color, type, width and text color, size, Bold (red `#F23645`, Solid, 1, Small, Bold), When Taken (Keep), Abbreviate (off). Last in the settings window |
 | True Opens | Session Lines (Whole trading day, or Current session only: a session's line clears when the next one starts), then all eight true opens, each with its own switch, line, text, placement, Date (off) and Abbreviate (on). The day also has Add "Midnight Open" to Day Label (on) |
 
 ## Changes
 
 | Version | Change |
 |---|---|
+| 2.1.1 | Premarket abbreviations are `PMKT-H` / `PMKT-L`, so they can't be confused with the previous month's `PMH` / `PML` |
+| 2.1.0 | Premarket High / Low (07:00-09:00 New York), cleared when the new trading day opens at 18:00, with When Taken and Abbreviate |
 | 2.0.2 | True Monthly Open on daily and higher charts reads 4-hour candles again; 2.0.1 gave a different price on 24-hour markets such as BTC |
 | 2.0.1 | True opens read their price from the candles inside each chart bar on charts above 15 minutes, to correct them in Bar Replay on 1-hour, 4-hour and daily |
 | 2.0.0 | New indicator, built from True Opens 0.3.2 with previous monthly, weekly and daily highs and lows |
