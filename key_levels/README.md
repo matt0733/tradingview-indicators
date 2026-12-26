@@ -2,8 +2,8 @@
 
 Two separate sets of levels in one indicator, with their labels spaced together:
 
-- **Key Levels:** previous monthly, weekly and daily highs and lows, and the premarket
-  high and low.
+- **Key Levels:** previous monthly, weekly and daily highs and lows, the premarket high
+  and low, and monthly, weekly and daily opens and closes.
 - **True Opens:** the eight Quarterly Theory true opens.
 
 Built for live trading and Bar Replay. All times are New York. It replaces
@@ -51,6 +51,35 @@ low between 07:00 and 09:00 New York.
 - Shown on 4-hour and lower charts, not on range or tick charts. On charts above 15
   minutes the prices come from the smaller candles inside each bar, so a 4-hour bar
   that doesn't line up with 07:00 and 09:00 still gives the right prices.
+
+## Opens and closes
+
+| Level | Label | Abbreviated | How many | Shown on |
+|---|---|---|---|---|
+| Previous Monthly Open | `Nov 2026 Previous Monthly Open` | `Nov 2026 PMO` | 1 (1-6) | Monthly and lower |
+| Current Month's Open | `Dec 2026 Monthly Open` | `Dec 2026 MO` | 1 | Monthly and lower |
+| Previous Monthly Close | `Nov 2026 Previous Monthly Close` | `Nov 2026 PMC` | 1 (1-6) | Monthly and lower |
+| Weekly Open | `Weekly Open` | `WO` | 1 | Weekly and lower, and monthly with Show Weekly Open on Monthly Chart |
+| Previous Day Close | `Previous Day Close` | `PDC` | 1 | Daily and lower |
+| Daily Open | `Daily Open` | `DO` | 1 | Daily and lower |
+
+- **When they change:** at the next open, like the highs and lows. The weekly and daily
+  opens are the current week's and trading day's.
+- **Price:** the open or close of the monthly, weekly or daily candle.
+- **They always run to their labels**, even after price trades through them.
+- **Opens** start on the period's first candle.
+- **Close Price** applies to both closes:
+
+| Close Price | Price | Line starts on |
+|---|---|---|
+| Settlement (default) | The monthly or daily candle's close. For CME futures that is the settlement price, so it can differ from the last trade | The last candle of the day that traded at that price, or the closest one if none did |
+| Last Trade | The close of the period's last candle on the chart | That candle |
+
+On daily and higher charts, and for closes older than the loaded history, both options
+use the monthly or daily candle's close.
+
+There is no separate Midnight Open: it is the True Day Open, whose label can include
+"Midnight Open".
 
 ## True opens
 
@@ -119,13 +148,15 @@ window.
 | Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (on) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
-| Premarket High / Low | Show (on), High and Low each with line color, type, width and text color, size, Bold (red `#F23645`, Solid, 1, Small, Bold), When Taken (Keep), Abbreviate (off). Last in the settings window |
+| Premarket High / Low | Show (on), High and Low each with line color, type, width and text color, size, Bold (red `#F23645`, Solid, 1, Small, Bold), When Taken (Keep), Abbreviate (off) |
+| Opens / Closes | One switch for each level above, each with line color, type and width, text color, size and Bold (black, Dashed, 1, Small, Bold) and Abbreviate (on). Months (1) for the previous monthly opens and closes, Close Price (Settlement). Last in the settings window |
 | True Opens | Session Lines (Whole trading day, or Current session only: a session's line clears when the next one starts), then all eight true opens, each with its own switch, line, text, placement, Date (off) and Abbreviate (on). The day also has Add "Midnight Open" to Day Label (on) |
 
 ## Changes
 
 | Version | Change |
 |---|---|
+| 2.2.0 | Previous monthly opens and closes (1-6 months), the current month's open, Weekly Open, Previous Day Close and Daily Open, with Close Price (Settlement or Last Trade) |
 | 2.1.2 | Abbreviate is on by default for the previous monthly, weekly and daily highs and lows |
 | 2.1.1 | Premarket abbreviations are `PMKT-H` / `PMKT-L`, so they can't be confused with the previous month's `PMH` / `PML` |
 | 2.1.0 | Premarket High / Low (07:00-09:00 New York), cleared when the new trading day opens at 18:00, with When Taken and Abbreviate |

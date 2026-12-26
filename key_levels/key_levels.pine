@@ -1,12 +1,13 @@
 //@version=6
-indicator("Key Levels 2.1.2", shorttitle="Key Levels", overlay=true,
+indicator("Key Levels 2.2.0", shorttitle="Key Levels", overlay=true,
           max_lines_count=200, max_labels_count=100)
 
 // Two separate sets of levels in one indicator:
 //   Key Levels - previous months', week's and days' highs and lows. The price comes
 //     from the monthly, weekly or daily candle, and the line starts on the chart's
 //     own candle that made it, so it is as exact as the chart's timeframe allows.
-//     Also the premarket (07:00-09:00) high and low of the current trading day.
+//     Also the premarket (07:00-09:00) high and low of the current trading day, and
+//     monthly, weekly and daily opens and closes.
 //   True Opens - the opening price of the first candle of each Quarterly Theory
 //     cycle's second quarter (Q2), read from its own timeframe's candle.
 // Only completed periods and candles that have already opened are used, so nothing
@@ -221,6 +222,71 @@ string pr_take  = input.string("Keep", "When Taken", options=["Keep","Stop at ta
     tooltip="What happens once price trades through the premarket high or low after 09:00 (a wick touch counts). Keep: the line runs on to its label. Stop at take: the line ends at the candle that took it and the label moves to the middle of the line, above it for the high and below it for the low. Remove: the line and label are deleted.")
 bool   pr_abbr  = input.bool(false, "Abbreviate (PMKT-H / PMKT-L)", group=G_PR, display=display.none,
     tooltip="PMKT-H instead of Premarket High.")
+
+// ===========================================================================
+// INPUTS - OPENS AND CLOSES (new settings go last, see above)
+// ===========================================================================
+string G_OC = "Opens / Closes"
+bool   xo_show = input.bool(true, "Previous Monthly Open", group=G_OC, display=display.none, inline="xo0")
+int    xo_keep = input.int(1, "Months", minval=1, maxval=6, group=G_OC, display=display.none, inline="xo0",
+    tooltip="The opening prices of the last completed months. The line starts on the month's first candle. For futures a month starts at its first session, so October can open on Sep 30 at 18:00. Shown on monthly and lower charts. Opens and closes always run to their labels, even after price trades through them.")
+bool   xo_cur  = input.bool(true, "Current Month's Open", group=G_OC, display=display.none,
+    tooltip="The opening price of the month in progress. Works with or without the previous months, and uses the same line and text settings.")
+color  xo_lcol = input.color(#000000, "Line", group=G_OC, display=display.none, inline="xo1")
+string xo_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_OC, display=display.none, inline="xo1")
+int    xo_lw   = input.int(1, "", minval=1, maxval=10, group=G_OC, display=display.none, inline="xo1")
+color  xo_tcol = input.color(#000000, "Text", group=G_OC, display=display.none, inline="xo2")
+string xo_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_OC, display=display.none, inline="xo2")
+bool   xo_tb   = input.bool(true, "Bold", group=G_OC, display=display.none, inline="xo2")
+bool   xo_abbr = input.bool(true, "Abbreviate (PMO / MO)", group=G_OC, display=display.none,
+    tooltip="Nov 2026 PMO instead of Nov 2026 Previous Monthly Open, and Dec 2026 MO instead of Dec 2026 Monthly Open.")
+
+bool   xc_show = input.bool(true, "Previous Monthly Close", group=G_OC, display=display.none, inline="xc0")
+int    xc_keep = input.int(1, "Months", minval=1, maxval=6, group=G_OC, display=display.none, inline="xc0",
+    tooltip="The closing prices of the last completed months. Shown on monthly and lower charts.")
+color  xc_lcol = input.color(#000000, "Line", group=G_OC, display=display.none, inline="xc1")
+string xc_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_OC, display=display.none, inline="xc1")
+int    xc_lw   = input.int(1, "", minval=1, maxval=10, group=G_OC, display=display.none, inline="xc1")
+color  xc_tcol = input.color(#000000, "Text", group=G_OC, display=display.none, inline="xc2")
+string xc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_OC, display=display.none, inline="xc2")
+bool   xc_tb   = input.bool(true, "Bold", group=G_OC, display=display.none, inline="xc2")
+bool   xc_abbr = input.bool(true, "Abbreviate (PMC)", group=G_OC, display=display.none,
+    tooltip="Nov 2026 PMC instead of Nov 2026 Previous Monthly Close.")
+
+bool   xw_show = input.bool(true, "Weekly Open", group=G_OC, display=display.none,
+    tooltip="The current week's opening price, from Sunday 18:00 for futures. Shown on weekly and lower charts, and on the monthly chart with the setting below.")
+color  xw_lcol = input.color(#000000, "Line", group=G_OC, display=display.none, inline="xw1")
+string xw_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_OC, display=display.none, inline="xw1")
+int    xw_lw   = input.int(1, "", minval=1, maxval=10, group=G_OC, display=display.none, inline="xw1")
+color  xw_tcol = input.color(#000000, "Text", group=G_OC, display=display.none, inline="xw2")
+string xw_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_OC, display=display.none, inline="xw2")
+bool   xw_tb   = input.bool(true, "Bold", group=G_OC, display=display.none, inline="xw2")
+bool   xw_on_m = input.bool(true, "Show Weekly Open on Monthly Chart", group=G_OC, display=display.none,
+    tooltip="The line starts on the month containing the week's open.")
+bool   xw_abbr = input.bool(true, "Abbreviate (WO)", group=G_OC, display=display.none)
+
+bool   xp_show = input.bool(true, "Previous Day Close", group=G_OC, display=display.none,
+    tooltip="The last completed trading day's closing price. Replaced when the next trading day opens at 18:00. Shown on daily and lower charts.")
+color  xp_lcol = input.color(#000000, "Line", group=G_OC, display=display.none, inline="xp1")
+string xp_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_OC, display=display.none, inline="xp1")
+int    xp_lw   = input.int(1, "", minval=1, maxval=10, group=G_OC, display=display.none, inline="xp1")
+color  xp_tcol = input.color(#000000, "Text", group=G_OC, display=display.none, inline="xp2")
+string xp_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_OC, display=display.none, inline="xp2")
+bool   xp_tb   = input.bool(true, "Bold", group=G_OC, display=display.none, inline="xp2")
+bool   xp_abbr = input.bool(true, "Abbreviate (PDC)", group=G_OC, display=display.none)
+
+bool   xd_show = input.bool(true, "Daily Open", group=G_OC, display=display.none,
+    tooltip="The current trading day's opening price, from 18:00 for futures. Shown on daily and lower charts.")
+color  xd_lcol = input.color(#000000, "Line", group=G_OC, display=display.none, inline="xd1")
+string xd_lsty = input.string("Dashed", "", options=["Solid","Dashed","Dotted"], group=G_OC, display=display.none, inline="xd1")
+int    xd_lw   = input.int(1, "", minval=1, maxval=10, group=G_OC, display=display.none, inline="xd1")
+color  xd_tcol = input.color(#000000, "Text", group=G_OC, display=display.none, inline="xd2")
+string xd_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=G_OC, display=display.none, inline="xd2")
+bool   xd_tb   = input.bool(true, "Bold", group=G_OC, display=display.none, inline="xd2")
+bool   xd_abbr = input.bool(true, "Abbreviate (DO)", group=G_OC, display=display.none)
+
+string close_px = input.string("Settlement", "Close Price", options=["Settlement","Last Trade"], group=G_OC, display=display.none,
+    tooltip="Which price the monthly and daily closes use. Settlement: the monthly or daily candle's close, which for CME futures is the settlement price; the line starts on the last candle that traded at it, or the closest one if none did. Last Trade: the close of the period's last candle, where the line starts. On daily and higher charts, and for closes older than the loaded history, both use the candle's close.")
 
 // ===========================================================================
 // CALENDAR (New York)
@@ -471,7 +537,7 @@ six() =>
 [hd_cur, dh1, dl1, dt1, dd1, dh2, dl2, dt2, dd2, dh3, dl3, dt3, dd3, dh4, dl4, dt4, dd4, dh5, dl5, dt5, dd5, dh6, dl6, dt6, dd6] = request.security(sym, cs <= timeframe.in_seconds("1D") ? "1D" : timeframe.period, six(), lookahead=barmerge.lookahead_on)
 // On a monthly chart the latest week inside the bar is needed instead
 bool w_low = cs > timeframe.in_seconds("1W")
-[hw_cur, wh1, wl1, wt1, cw_h, cw_l] = request.security(sym, "1W", [time, high[1], low[1], time[1], high, low], lookahead=w_low ? barmerge.lookahead_off : barmerge.lookahead_on)
+[hw_cur, wh1, wl1, wt1, cw_h, cw_l, cw_o] = request.security(sym, "1W", [time, high[1], low[1], time[1], high, low, open], lookahead=w_low ? barmerge.lookahead_off : barmerge.lookahead_on)
 
 float tol = syminfo.mintick / 2
 
@@ -639,6 +705,101 @@ if pr_vis
             step_pre(pre, in_t.get(i), in_h.get(i), in_l.get(i), time)
 
 // ===========================================================================
+// OPENS AND CLOSES
+// ===========================================================================
+// Prices come from the monthly, weekly and daily candles. The open of a candle in
+// progress is known from its first moment, and closes are only read from completed
+// candles, so lookahead_on doesn't look ahead.
+months() =>
+    [time_tradingday, open, open[1], open[2], open[3], open[4], open[5], open[6],
+     close[1], close[2], close[3], close[4], close[5], close[6]]
+
+[md0, mo0, mo1, mo2, mo3, mo4, mo5, mo6, mc1, mc2, mc3, mc4, mc5, mc6] = request.security(sym, cs <= timeframe.in_seconds("1M") ? "1M" : timeframe.period, months(), lookahead=barmerge.lookahead_on)
+[day_o, day_c1] = request.security(sym, cs <= timeframe.in_seconds("1D") ? "1D" : timeframe.period, [open, close[1]], lookahead=barmerge.lookahead_on)
+
+bool m_ok = cs <= timeframe.in_seconds("1M")
+bool d_ok = cs <= timeframe.in_seconds("1D")
+bool last_px = close_px == "Last Trade" and cs < 86400
+
+// Where each line starts, latest first. Periods before the chart's history start at
+// their own times, off the left edge.
+var array<int>   xo_x  = array.new<int>()     // month in progress, then the completed ones
+var array<int>   xc_x  = array.new<int>()     // completed months
+var array<float> xc_lt = array.new<float>()   // their last traded prices, na if not loaded
+var int   xw_x  = na
+var int   xd_x  = na
+var int   xp_x  = na
+var float xp_lt = na
+
+// The chart's candles of the trading day in progress, to find where a close traded
+var array<int>   bar_t = array.new<int>()
+var array<float> bar_h = array.new<float>()
+var array<float> bar_l = array.new<float>()
+
+// Latest chart bar that opened at or before t (or only before it). For charts whose
+// bars span more than a day, where a period can start or end inside a bar.
+bar_at(int t, bool before) =>
+    int x = t
+    for i = 0 to 9
+        if na(time[i])
+            break
+        if time[i] < t or (not before and time[i] == t)
+            x := time[i]
+            break
+    x
+
+// The candle a close is drawn from: the last one of the day that traded at the price,
+// else the one that came closest
+close_bar(float p) =>
+    int   x    = time[1]
+    float best = na
+    int   n    = bar_t.size()
+    if n > 0 and not na(p)
+        for i = n - 1 to 0
+            float d = math.max(bar_l.get(i) - p, p - bar_h.get(i), 0)
+            if na(best) or d < best - tol
+                best := d
+                x    := bar_t.get(i)
+            if best < tol
+                break
+    x
+
+new_period(int t) => not na(t) and (na(t[1]) or t != t[1])
+bool m_new = new_period(hm_cur)
+bool w_new = new_period(hw_cur)
+bool d_new = new_period(hd_cur)
+
+if barstate.isfirst
+    xo_x  := array.from(hm_cur, mt1, mt2, mt3, mt4, mt5, mt6)
+    xc_x  := array.from(hm_cur, mt1, mt2, mt3, mt4, mt5)
+    xc_lt := array.new<float>(6)
+    xw_x  := hw_cur
+    xd_x  := hd_cur
+    xp_x  := hd_cur
+else
+    if m_ok and m_new
+        xo_x.unshift(cs > 86400 ? bar_at(hm_cur, false) : time)
+        xo_x.pop()
+        xc_x.unshift(cs > 86400 ? bar_at(hm_cur, true) : cs == 86400 or last_px ? time[1] : close_bar(mc1))
+        xc_x.pop()
+        xc_lt.unshift(close[1])
+        xc_lt.pop()
+    if w_new
+        xw_x := time
+    if d_ok and d_new
+        xd_x  := time
+        xp_x  := cs == 86400 or last_px ? time[1] : close_bar(day_c1)
+        xp_lt := close[1]
+if cs < 86400
+    if d_new
+        bar_t.clear()
+        bar_h.clear()
+        bar_l.clear()
+    bar_t.push(time)
+    bar_h.push(high)
+    bar_l.push(low)
+
+// ===========================================================================
 // DRAWING
 // ===========================================================================
 type Mark
@@ -740,6 +901,23 @@ if barstate.islast
         string pr_nm = pr_abbr ? "PMKT-" : "Premarket "
         array<Level> pr_lv = array.from(Level.new(3, true, pre.hi, pre.hi_x, na, pre.hi_tk, pr_nm + "H"), Level.new(3, false, pre.lo, pre.lo_x, na, pre.lo_tk, pr_nm + "L"))
         add_levels(pr_lv, pr_take, pr_abbr, prh_lcol, prh_lsty, prh_lw, prh_tcol, prh_tsz, prh_tb, prl_lcol, prl_lsty, prl_lw, prl_tcol, prl_tsz, prl_tb)
+    add(m_ok and xo_cur, mo0, na, xo_x.get(0), hm_pre(md0) + (xo_abbr ? "MO" : "Monthly Open"), false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
+    if m_ok and xo_show
+        string xo_nm = xo_abbr ? "PMO" : "Previous Monthly Open"
+        array<float> xo_p = array.from(mo1, mo2, mo3, mo4, mo5, mo6)
+        array<int>   xo_d = array.from(md1, md2, md3, md4, md5, md6)
+        for k = 0 to xo_keep - 1
+            add(true, xo_p.get(k), na, xo_x.get(k + 1), hm_pre(xo_d.get(k)) + xo_nm, false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
+    if m_ok and xc_show
+        string xc_nm = xc_abbr ? "PMC" : "Previous Monthly Close"
+        array<float> xc_p = array.from(mc1, mc2, mc3, mc4, mc5, mc6)
+        array<int>   xc_d = array.from(md1, md2, md3, md4, md5, md6)
+        for k = 0 to xc_keep - 1
+            float p = last_px ? nz(xc_lt.get(k), xc_p.get(k)) : xc_p.get(k)
+            add(true, p, na, xc_x.get(k), hm_pre(xc_d.get(k)) + xc_nm, false, xc_lcol, xc_lsty, xc_lw, xc_tcol, xc_tsz, "Middle", xc_tb)
+    add(xw_show and (not w_low or (m_ok and xw_on_m)), cw_o, na, w_low ? bar_at(hw_cur, false) : xw_x, xw_abbr ? "WO" : "Weekly Open", false, xw_lcol, xw_lsty, xw_lw, xw_tcol, xw_tsz, "Middle", xw_tb)
+    add(xp_show and d_ok, last_px ? nz(xp_lt, day_c1) : day_c1, na, xp_x, xp_abbr ? "PDC" : "Previous Day Close", false, xp_lcol, xp_lsty, xp_lw, xp_tcol, xp_tsz, "Middle", xp_tb)
+    add(xd_show and d_ok, day_o, na, xd_x, xd_abbr ? "DO" : "Daily Open", false, xd_lcol, xd_lsty, xd_lw, xd_tcol, xd_tsz, "Middle", xd_tb)
     add(yr_on, yr_p, yr_t, yr_x, yr_abbr ? "TYO" : "True Yearly Open", yr_date, yr_lcol, yr_lsty, yr_lw, yr_tcol, yr_tsz, yr_tpos, yr_tb)
     add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
     add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
