@@ -6,11 +6,10 @@ Two separate sets of levels in one indicator, with their labels spaced together:
   and low, and monthly, weekly and daily opens and closes.
 - **True Opens:** the eight Quarterly Theory true opens.
 
-Built for live trading and Bar Replay. All times are New York. It replaces
-[Key Levels Old](../key_levels_old/); the high and low code is new.
+Built for live trading and Bar Replay. All times are New York.
 
-It also replaces the separate True Opens indicator. Its last version, 0.3.2, is under
-the Git tag `true-opens-0.3.2`.
+It replaces two earlier indicators, kept as Git tags: Key Levels Old 1.16.1
+(`key-levels-old-1.16.1`) and True Opens 0.3.2 (`true-opens-0.3.2`).
 
 ## Previous highs and lows
 
