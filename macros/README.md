@@ -37,7 +37,7 @@ window would run into it. Box Offset and Box Height are ignored in Envelope mode
 | Box Offset (ticks from candles) | 40 | |
 | Box Height (ticks) | 40 | |
 | Box Label Position | Top Left | Where the window's title sits in the box |
-| Box Color | Orange, 80% transparent | |
+| Box Color | Green, 80% transparent | |
 | Box Text | Black, 8 px, bold | |
 | M.O. Ray | Black, width 1, Solid | |
 | M.O. Label | "M.O.", black, 12 px | |
@@ -51,6 +51,7 @@ TradingView caps each drawing type at 500 per script. With all 24 windows on and
 
 | Version | Change |
 |---|---|
+| 1.2.1 | Color and style changes now apply to boxes already on the chart; default box color is green |
 | 1.2.0 | Show Previous Days extended to 20 |
 | 1.1.0 | Envelope mode, box label position, text sizes in pixels |
 | 1.0 | Initial release |
