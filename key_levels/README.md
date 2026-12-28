@@ -14,8 +14,9 @@ overlap the others.
 Built for live trading and Bar Replay. All times are New York; Sessions has its own
 Timezone setting.
 
-It replaces two earlier indicators, kept as Git tags: Key Levels Old 1.16.1
-(`key-levels-old-1.16.1`) and True Opens 0.3.2 (`true-opens-0.3.2`).
+It replaces three earlier indicators, kept as Git tags: Key Levels Old 1.16.1
+(`key-levels-old-1.16.1`), True Opens 0.3.2 (`true-opens-0.3.2`) and Sessions 1.10.0
+(`sessions-1.10.0`).
 
 ## Previous highs and lows
 
@@ -147,8 +148,7 @@ window.
 
 ## Sessions
 
-The same sessions and settings as the separate [Sessions](../sessions/) indicator, on
-1-hour and lower charts.
+Shown on 1-hour and lower charts.
 
 | Session | Default time (New York) | Color |
 |---|---|---|
