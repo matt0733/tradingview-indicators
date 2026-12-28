@@ -1,12 +1,18 @@
 # Key Levels
 
-Two separate sets of levels in one indicator, with their labels spaced together:
+Three separate sets of levels in one indicator:
 
 - **Key Levels:** previous monthly, weekly and daily highs and lows, the premarket high
   and low, and monthly, weekly and daily opens and closes.
 - **True Opens:** the eight Quarterly Theory true opens.
+- **Sessions:** the high and low of the Asia, London, NY AM, Lunch and NY PM sessions, with
+  optional boxes and midpoints.
 
-Built for live trading and Bar Replay. All times are New York.
+Key Levels and True Opens labels are spaced together. Session labels are not, so they can
+overlap the others.
+
+Built for live trading and Bar Replay. All times are New York; Sessions has its own
+Timezone setting.
 
 It replaces two earlier indicators, kept as Git tags: Key Levels Old 1.16.1
 (`key-levels-old-1.16.1`) and True Opens 0.3.2 (`true-opens-0.3.2`).
@@ -139,22 +145,50 @@ candles from 21:40 the evening before until 08:30, so that day has no day or Lon
 line, and the NY AM line uses the 08:30 candle, the first one in its 07:30-09:00
 window.
 
+## Sessions
+
+The same sessions and settings as the separate [Sessions](../sessions/) indicator, on
+1-hour and lower charts.
+
+| Session | Default time (New York) | Color |
+|---|---|---|
+| Asia | 18:00-01:00 | Orange |
+| London | 01:00-07:00 | Blue |
+| NY AM | 07:00-11:30 | Green |
+| Lunch | 11:30-13:30 | Grey |
+| NY PM | 13:30-16:00 | Purple |
+
+- **High and low lines** appear when the session ends, starting on the candle that made the
+  price, and run a few bars past the current candle until price takes them. A taken line
+  stops at that candle, with its label at the middle.
+- **Remove after taken** (off) deletes a line and its label once price takes it. **Extend
+  after taken** runs it on for that many more candles first.
+- **Show Session Boxes** (off) adds a colored box over each session.
+- **Show Previous Sessions** keeps up to 20 previous trading days.
+- **In Bar Replay** a session's box and midpoint can take a second or two to catch up after a step.
+
 ## Settings
 
 | Section | Settings (default) |
 |---|---|
-| General | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). These apply to every level |
+| General (Key Levels and True Opens) | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). |
 | Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (on) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
 | Premarket High / Low | Show (on), High and Low each with line color, type, width and text color, size, Bold (red `#F23645`, Solid, 1, Small, Bold), When Taken (Keep), Abbreviate (off) |
-| Opens / Closes | One switch for each level above, each with line color, type and width, text color, size and Bold (black, Dashed, 1, Small, Bold) and Abbreviate (on). Months (1) for the previous monthly opens and closes, Close Price (Settlement). Last in the settings window |
+| Opens / Closes | One switch for each level above, each with line color, type and width, text color, size and Bold (black, Dashed, 1, Small, Bold) and Abbreviate (on). Months (1) for the previous monthly opens and closes, Close Price (Settlement) |
 | True Opens | Session Lines (Whole trading day, or Current session only: a session's line clears when the next one starts), then all eight true opens, each with its own switch, line, text, placement, Date (off) and Abbreviate (on). The day also has Add "Midnight Open" to Day Label (on) |
+| Sessions | Timezone (New York), Show Previous Sessions (20), Box Border Style (None) and Width (1), H-Line Extension (5 bars), Show Session Midpoint (off), Midpoint Style (Dashed) and Thickness (1), Show Session Boxes (off) |
+| Session Times | Each session's switch, color, start and end time, box label, and High and Low tags |
+| Session Box Labels | Show Box Labels (on), Position (Top Left), Color (black), Size (small) |
+| Session High / Low Lines | Show H/L Lines (on), each session's switch, label position (Right) and color, Extend after taken (0 candles), Remove after taken (off), Show Price in Label (on), Show Date in Label (on), Line Style (Solid), Thickness (1), Label Size (small), Labels past line end (on) |
 
 ## Changes
 
 | Version | Change |
 |---|---|
+| 2.3.1 | Sessions defaults: boxes off, taken lines kept, labels past the line end |
+| 2.3.0 | Sessions: high and low lines for five sessions, with optional boxes and midpoints, up to 20 previous days |
 | 2.2.0 | Previous monthly opens and closes (1-6 months), the current month's open, Weekly Open, Previous Day Close and Daily Open, with Close Price (Settlement or Last Trade) |
 | 2.1.2 | Abbreviate is on by default for the previous monthly, weekly and daily highs and lows |
 | 2.1.1 | Premarket abbreviations are `PMKT-H` / `PMKT-L`, so they can't be confused with the previous month's `PMH` / `PML` |

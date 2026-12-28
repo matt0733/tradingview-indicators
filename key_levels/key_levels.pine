@@ -1,8 +1,8 @@
 //@version=6
-indicator("Key Levels 2.2.0", shorttitle="Key Levels", overlay=true,
-          max_lines_count=200, max_labels_count=100)
+indicator("Key Levels 2.3.1", shorttitle="Key Levels", overlay=true,
+          max_lines_count=500, max_labels_count=500, max_boxes_count=500)
 
-// Two separate sets of levels in one indicator:
+// Three separate sets of levels in one indicator:
 //   Key Levels - previous months', week's and days' highs and lows. The price comes
 //     from the monthly, weekly or daily candle, and the line starts on the chart's
 //     own candle that made it, so it is as exact as the chart's timeframe allows.
@@ -10,11 +10,14 @@ indicator("Key Levels 2.2.0", shorttitle="Key Levels", overlay=true,
 //     monthly, weekly and daily opens and closes.
 //   True Opens - the opening price of the first candle of each Quarterly Theory
 //     cycle's second quarter (Q2), read from its own timeframe's candle.
+//   Sessions - each session's high and low until price takes them, with an optional
+//     box and midpoint. Up to 20 previous days, on 1-hour and lower charts.
 // Only completed periods and candles that have already opened are used, so nothing
-// looks ahead in Bar Replay. All times are New York.
+// looks ahead in Bar Replay. All times are New York
+// unless the Sessions timezone is changed.
 
 // ===========================================================================
-// INPUTS - GENERAL (applies to every level)
+// INPUTS - GENERAL (applies to every level except the Sessions lines)
 // ===========================================================================
 string GEN = "General"
 int    lbl_off  = input.int(10, "Label Offset (bars)", minval=0, maxval=400, group=GEN, display=display.none,
@@ -287,6 +290,186 @@ bool   xd_abbr = input.bool(true, "Abbreviate (DO)", group=G_OC, display=display
 
 string close_px = input.string("Settlement", "Close Price", options=["Settlement","Last Trade"], group=G_OC, display=display.none,
     tooltip="Which price the monthly and daily closes use. Settlement: the monthly or daily candle's close, which for CME futures is the settlement price; the line starts on the last candle that traded at it, or the closest one if none did. Last Trade: the close of the period's last candle, where the line starts. On daily and higher charts, and for closes older than the loaded history, both use the candle's close.")
+
+// ===========================================================================
+// INPUTS - SESSIONS (declared last so saved settings keep their places)
+// ===========================================================================
+string ss_GEN = "Sessions"
+string ss_tz       = input.string("America/New_York", "Timezone",
+    options=["America/New_York","America/Chicago","America/Los_Angeles",
+             "Europe/London","Europe/Berlin","Asia/Tokyo","Asia/Singapore"],
+    group=ss_GEN, display=display.none)
+int    ss_prev_days   = input.int(20, "Show Previous Sessions", minval=0, maxval=20, group=ss_GEN, display=display.none)
+string ss_bsty_in     = input.string("None", "Box Border Style",
+    options=["None","Solid","Dashed","Dotted"], group=ss_GEN, display=display.none)
+int    ss_bw_in       = input.int(1, "Box Border Width", minval=1, maxval=4, group=ss_GEN, display=display.none)
+int    ss_extend_bars = input.int(5, "H-Line Extension (bars)", minval=0, maxval=500, group=ss_GEN, display=display.none)
+bool   ss_show_mid    = input.bool(false, "Show Session Midpoint", group=ss_GEN, display=display.none, tooltip="Draw a horizontal line at (High + Low) / 2 inside each session's box. Uses the session's own color. Terminates at the end of the session box.")
+string ss_mid_sty_in  = input.string("Dashed", "Midpoint Style", options=["Solid","Dashed","Dotted"], group=ss_GEN, display=display.none)
+int    ss_mid_w       = input.int(1, "Midpoint Thickness", minval=1, maxval=4, group=ss_GEN, display=display.none)
+
+
+// ===========================================================================
+// INPUTS - SESSION TIMES
+// ===========================================================================
+string ss_GS = "Session Times"
+
+bool   ss_show_asia  = input.bool(true,  "Asia",          group=ss_GS, display=display.none, inline="asia")
+color  ss_asia_col   = input.color(color.new(#FF9800, 85), "", group=ss_GS, display=display.none, inline="asia")
+string ss_asia_s_in  = input.string("18:00", "",  group=ss_GS, display=display.none, inline="asia",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_asia_e_in  = input.string("01:00", "-", group=ss_GS, display=display.none, inline="asia",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_asia_lbl   = input.string("Asia", "Label", group=ss_GS, display=display.none, inline="asia_lbl")
+string ss_asia_h_tag = input.string("Asia High", "High Tag", group=ss_GS, display=display.none, inline="asia_lbl2")
+string ss_asia_l_tag = input.string("Asia Low",  "Low Tag",  group=ss_GS, display=display.none, inline="asia_lbl2")
+
+bool   ss_show_lon   = input.bool(true,  "London",         group=ss_GS, display=display.none, inline="lon")
+color  ss_lon_col    = input.color(color.new(#2196F3, 85), "", group=ss_GS, display=display.none, inline="lon")
+string ss_lon_s_in   = input.string("01:00", "",  group=ss_GS, display=display.none, inline="lon",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_lon_e_in   = input.string("07:00", "-", group=ss_GS, display=display.none, inline="lon",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_lon_lbl    = input.string("London", "Label", group=ss_GS, display=display.none, inline="lon_lbl")
+string ss_lon_h_tag  = input.string("London High", "High Tag", group=ss_GS, display=display.none, inline="lon_lbl2")
+string ss_lon_l_tag  = input.string("London Low",  "Low Tag",  group=ss_GS, display=display.none, inline="lon_lbl2")
+
+bool   ss_show_nyam  = input.bool(true,  "NY AM",         group=ss_GS, display=display.none, inline="nyam")
+color  ss_nyam_col   = input.color(color.new(#4CAF50, 85), "", group=ss_GS, display=display.none, inline="nyam")
+string ss_nyam_s_in  = input.string("07:00", "",  group=ss_GS, display=display.none, inline="nyam",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_nyam_e_in  = input.string("11:30", "-", group=ss_GS, display=display.none, inline="nyam",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_nyam_lbl   = input.string("NY AM", "Label", group=ss_GS, display=display.none, inline="nyam_lbl")
+string ss_nyam_h_tag = input.string("NY AM High", "High Tag", group=ss_GS, display=display.none, inline="nyam_lbl2")
+string ss_nyam_l_tag = input.string("NY AM Low",  "Low Tag",  group=ss_GS, display=display.none, inline="nyam_lbl2")
+
+bool   ss_show_lunch = input.bool(true, "Lunch",             group=ss_GS, display=display.none, inline="lunch")
+color  ss_lunch_col  = input.color(color.new(#787B86, 80), "", group=ss_GS, display=display.none, inline="lunch")
+string ss_lunch_s_in = input.string("11:30", "",  group=ss_GS, display=display.none, inline="lunch",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_lunch_e_in = input.string("13:30", "-", group=ss_GS, display=display.none, inline="lunch",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_lunch_lbl   = input.string("Lunch", "Label", group=ss_GS, display=display.none, inline="lunch_lbl")
+string ss_lunch_h_tag = input.string("Lunch High", "High Tag", group=ss_GS, display=display.none, inline="lunch_lbl2")
+string ss_lunch_l_tag = input.string("Lunch Low",  "Low Tag",  group=ss_GS, display=display.none, inline="lunch_lbl2")
+
+bool   ss_show_nypm  = input.bool(true, "NY PM",          group=ss_GS, display=display.none, inline="nypm")
+color  ss_nypm_col   = input.color(color.new(#9C27B0, 85), "", group=ss_GS, display=display.none, inline="nypm")
+string ss_nypm_s_in  = input.string("13:30", "",  group=ss_GS, display=display.none, inline="nypm",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_nypm_e_in  = input.string("16:00", "-", group=ss_GS, display=display.none, inline="nypm",
+    options=["00:00","00:15","00:30","00:45","01:00","01:15","01:30","01:45","02:00","02:15","02:30","02:45","03:00","03:15",
+             "03:30","03:45","04:00","04:15","04:30","04:45","05:00","05:15","05:30","05:45","06:00","06:15","06:30","06:45",
+             "07:00","07:15","07:30","07:45","08:00","08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15",
+             "10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45",
+             "14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15",
+             "17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15","20:30","20:45",
+             "21:00","21:15","21:30","21:45","22:00","22:15","22:30","22:45","23:00","23:15","23:30","23:45"])
+string ss_nypm_lbl   = input.string("NY PM", "Label", group=ss_GS, display=display.none, inline="nypm_lbl")
+string ss_nypm_h_tag = input.string("NY PM High", "High Tag", group=ss_GS, display=display.none, inline="nypm_lbl2")
+string ss_nypm_l_tag = input.string("NY PM Low",  "Low Tag",  group=ss_GS, display=display.none, inline="nypm_lbl2")
+
+// ===========================================================================
+// INPUTS - SESSION BOX LABELS
+// ===========================================================================
+string ss_GBL = "Session Box Labels"
+bool   ss_show_box_lbl = input.bool(true,    "Show Box Labels", group=ss_GBL, display=display.none)
+string ss_box_lbl_pos  = input.string("Top Left", "Position", group=ss_GBL, display=display.none,
+    options=["Top Left","Top Center","Top Right","Center","Bottom Left","Bottom Center","Bottom Right"])
+color  ss_box_lbl_col  = input.color(#000000, "Color", group=ss_GBL, display=display.none)
+string ss_box_lbl_size = input.string("small", "Size", group=ss_GBL, display=display.none,
+    options=["tiny","small","normal","large"])
+
+// ===========================================================================
+// INPUTS - SESSION HIGH/LOW LINES
+// ===========================================================================
+string ss_GLL = "Session High / Low Lines"
+bool   ss_show_sl_lines = input.bool(true,  "Show H/L Lines", group=ss_GLL, display=display.none)
+
+bool   ss_sl_show_asia  = input.bool(true,  "Asia",   group=ss_GLL, display=display.none, inline="sl_asia")
+string ss_asia_sl_pos   = input.string("Right", "", options=["Left","Center","Right"], group=ss_GLL, display=display.none, inline="sl_asia")
+color  ss_asia_sl_col   = input.color(#FF9800, "", group=ss_GLL, display=display.none, inline="sl_asia")
+
+bool   ss_sl_show_lon   = input.bool(true,  "London", group=ss_GLL, display=display.none, inline="sl_lon")
+string ss_lon_sl_pos    = input.string("Right", "", options=["Left","Center","Right"], group=ss_GLL, display=display.none, inline="sl_lon")
+color  ss_lon_sl_col    = input.color(#2196F3, "", group=ss_GLL, display=display.none, inline="sl_lon")
+
+bool   ss_sl_show_nyam  = input.bool(true,  "NY AM",  group=ss_GLL, display=display.none, inline="sl_nyam")
+string ss_nyam_sl_pos   = input.string("Right", "", options=["Left","Center","Right"], group=ss_GLL, display=display.none, inline="sl_nyam")
+color  ss_nyam_sl_col   = input.color(#4CAF50, "", group=ss_GLL, display=display.none, inline="sl_nyam")
+
+bool   ss_sl_show_lunch = input.bool(true, "Lunch",     group=ss_GLL, display=display.none, inline="sl_lunch")
+string ss_lunch_sl_pos  = input.string("Right", "", options=["Left","Center","Right"], group=ss_GLL, display=display.none, inline="sl_lunch")
+color  ss_lunch_sl_col  = input.color(#787B86, "", group=ss_GLL, display=display.none, inline="sl_lunch")
+
+bool   ss_sl_show_nypm  = input.bool(true, "NY PM",  group=ss_GLL, display=display.none, inline="sl_nypm")
+string ss_nypm_sl_pos   = input.string("Right", "", options=["Left","Center","Right"], group=ss_GLL, display=display.none, inline="sl_nypm")
+color  ss_nypm_sl_col   = input.color(#9C27B0, "", group=ss_GLL, display=display.none, inline="sl_nypm")
+
+int    ss_sl_grace      = input.int(0, "Extend after taken (Candles)", group=ss_GLL, display=display.none, minval=0, maxval=500)
+bool   ss_sl_remove_taken = input.bool(false,  "Remove after taken", group=ss_GLL, display=display.none, tooltip="Delete each H/L level line (and its label) once price takes it. Respects 'Extend after taken (Candles)' - the line stays for the grace period, then disappears. H and L are removed independently.")
+bool   ss_sl_show_price = input.bool(true,  "Show Price in Label", group=ss_GLL, display=display.none)
+bool   ss_sl_show_date  = input.bool(true,  "Show Date in Label", group=ss_GLL, display=display.none)
+string ss_sl_sty_in     = input.string("Solid",  "Line Style", options=["Solid","Dashed","Dotted"], group=ss_GLL, display=display.none)
+int    ss_sl_w          = input.int(1, "Thickness", minval=1, maxval=4, group=ss_GLL, display=display.none)
+string ss_sl_lbl_sz     = input.string("small", "Label Size", options=["tiny","small","normal","large"], group=ss_GLL, display=display.none)
+bool   ss_sl_lbl_past   = input.bool(true, "Labels past line end", group=ss_GLL, display=display.none, tooltip="Place untaken H/L labels one bar past the right end of each line, at the line's price level. Once a level is taken its line stops at that candle, so its label moves to the middle of the line - above it for highs, below it for lows - to stay clear of later candles. Overrides the Left/Center/Right position when on.")
+bool   ss_show_boxes  = input.bool(false, "Show Session Boxes", group=ss_GEN, display=display.none, tooltip="Draw the colored box and box label over each session. Turn off to keep only the high/low and midpoint lines, which behave the same either way.")
 
 // ===========================================================================
 // CALENDAR (New York)
@@ -994,3 +1177,130 @@ if barstate.islast
                 lns.push(line.new(x_ldr, m.price, x_lbl, y, color=m.lcol, style=f_style(m.lsty), width=m.lw))
             lbs.push(label.new(x_lbl, y, m.txt, style=f_place(m.tpos), color=color.new(color.white, 100), textcolor=m.tcol,
                                size=f_size(m.tsz), textalign=text.align_left, text_formatting=m.bold ? text.format_bold : text.format_none))
+
+// ===========================================================================
+// SESSIONS - a box, midpoint, high and low for each session (1 hour and lower)
+// ===========================================================================
+// One session on the chart. Its high and low lines are drawn once it has ended.
+type SsBox
+    bool  live
+    int   day
+    int   lt
+    int   rt
+    float hi
+    float lo
+    int   hi_t
+    int   lo_t
+    int   hi_tk   // when the high was taken (plus the grace period), na until then
+    int   lo_tk
+    box   bx
+    line  md
+    line  hl
+    line  ll
+    label hb
+    label lb
+
+int  ss_bar = int(timeframe.in_seconds() * 1000)
+bool ss_tf  = timeframe.in_seconds() <= 3600
+int  ss_tc  = hour(time, ss_tz) * 60 + minute(time, ss_tz)
+var int ss_day = 0   // trading days so far, for Show Previous Sessions
+if ta.change(time("D")) != 0
+    ss_day += 1
+
+ss_style(string s) => s == "Dashed" ? line.style_dashed : s == "Dotted" ? line.style_dotted : line.style_solid
+ss_size(string s) => s == "tiny" ? size.tiny : s == "large" ? size.large : s == "normal" ? size.normal : size.small
+ss_min(string s) => int(str.tonumber(str.substring(s, 0, 2))) * 60 + int(str.tonumber(str.substring(s, 3, 5)))
+ss_txt(string nm, float p, int t) => nm + (ss_sl_show_date ? str.format_time(t, " MM/dd", ss_tz) : "") + (ss_sl_show_price ? " (" + str.tostring(p, format.mintick) + ")" : "")
+ss_ha = str.contains(ss_box_lbl_pos, "Right") ? text.align_right : str.contains(ss_box_lbl_pos, "Center") ? text.align_center : text.align_left
+ss_va = str.contains(ss_box_lbl_pos, "Bottom") ? text.align_bottom : ss_box_lbl_pos == "Center" ? text.align_center : text.align_top
+
+// Ends a line at x2 and puts its label where the settings say
+ss_place(line ln, label lb, bool hi, int x1, int x2, bool taken, string pos) =>
+    line.set_x2(ln, x2)
+    int mid = int((x1 + x2) / 2)
+    if ss_sl_lbl_past
+        label.set_x(lb, taken ? mid : x2 + ss_bar)
+        label.set_style(lb, not taken ? label.style_label_left : hi ? label.style_label_down : label.style_label_up)
+    else
+        label.set_x(lb, pos == "Left" ? x1 : pos == "Center" ? mid : x2)
+
+ss_drop(SsBox s) =>
+    box.delete(s.bx)
+    line.delete(s.md)
+    line.delete(s.hl)
+    line.delete(s.ll)
+    label.delete(s.hb)
+    label.delete(s.lb)
+
+// Follows one session: starts it, tracks its high and low, draws them when it ends,
+// drops the oldest, and stops or removes each line when price takes it
+ss_run(array<SsBox> a, bool on, color col, int ts, int te, string nm, string htag, string ltag, bool sl_on, string pos, color tcol) =>
+    bool now = te > ts ? ss_tc >= ts and ss_tc < te : ss_tc >= ts or ss_tc < te
+    SsBox c = a.size() > 0 ? a.last() : SsBox.new(live=false)
+    if now and not c.live
+        c := SsBox.new(true, ss_day, time, time + ss_bar, high, low, time, time)
+        if on and ss_show_boxes
+            c.bx := box.new(time, high, time + ss_bar, low, xloc=xloc.bar_time, bgcolor=col, border_color=ss_bsty_in == "None" ? na : color.new(col, 0),
+                 border_width=ss_bsty_in == "None" ? 0 : ss_bw_in, border_style=ss_style(ss_bsty_in), text=ss_show_box_lbl ? nm : "", text_color=ss_box_lbl_col,
+                 text_size=ss_size(ss_box_lbl_size), text_halign=ss_ha, text_valign=ss_va)
+        if on and ss_show_mid
+            c.md := line.new(time, (high + low) / 2, time + ss_bar, (high + low) / 2, xloc=xloc.bar_time, color=color.new(col, 0), width=ss_mid_w, style=ss_style(ss_mid_sty_in))
+        a.push(c)
+    else if now
+        if high >= c.hi
+            c.hi   := high
+            c.hi_t := time
+        if low <= c.lo
+            c.lo   := low
+            c.lo_t := time
+        c.rt := time + ss_bar
+        box.set_lefttop(c.bx, c.lt, c.hi)
+        box.set_rightbottom(c.bx, c.rt, c.lo)
+        line.set_xy1(c.md, c.lt, (c.hi + c.lo) / 2)
+        line.set_xy2(c.md, c.rt, (c.hi + c.lo) / 2)
+    else if c.live
+        c.live := false
+        if ss_show_sl_lines and sl_on
+            c.hl := line.new(c.hi_t, c.hi, time, c.hi, xloc=xloc.bar_time, color=color.new(col, 0), width=ss_sl_w, style=ss_style(ss_sl_sty_in))
+            c.ll := line.new(c.lo_t, c.lo, time, c.lo, xloc=xloc.bar_time, color=color.new(col, 0), width=ss_sl_w, style=ss_style(ss_sl_sty_in))
+            c.hb := label.new(time, c.hi, ss_txt(htag, c.hi, c.hi_t), xloc=xloc.bar_time, color=color(na), textcolor=color.new(tcol, 0), size=ss_size(ss_sl_lbl_sz),
+                 style=pos == "Left" ? label.style_label_lower_left : pos == "Center" ? label.style_label_down : label.style_label_lower_right)
+            c.lb := label.new(time, c.lo, ss_txt(ltag, c.lo, c.lo_t), xloc=xloc.bar_time, color=color(na), textcolor=color.new(tcol, 0), size=ss_size(ss_sl_lbl_sz),
+                 style=pos == "Left" ? label.style_label_upper_left : pos == "Center" ? label.style_label_up : label.style_label_upper_right)
+    while a.size() > 0 and (a.size() > ss_prev_days + 1 or ss_day - a.first().day > ss_prev_days)
+        ss_drop(a.shift())
+    for s in a
+        if not s.live
+            if na(s.hi_tk) and high >= s.hi
+                s.hi_tk := time + ss_sl_grace * ss_bar
+                ss_place(s.hl, s.hb, true, s.hi_t, s.hi_tk, true, pos)
+            else if na(s.hi_tk) and barstate.islast
+                ss_place(s.hl, s.hb, true, s.hi_t, time + ss_extend_bars * ss_bar, false, pos)
+            if na(s.lo_tk) and low <= s.lo
+                s.lo_tk := time + ss_sl_grace * ss_bar
+                ss_place(s.ll, s.lb, false, s.lo_t, s.lo_tk, true, pos)
+            else if na(s.lo_tk) and barstate.islast
+                ss_place(s.ll, s.lb, false, s.lo_t, time + ss_extend_bars * ss_bar, false, pos)
+            if ss_sl_remove_taken
+                if time > s.hi_tk and not na(s.hl)
+                    line.delete(s.hl)
+                    label.delete(s.hb)
+                    s.hl := na
+                    s.hb := na
+                if time > s.lo_tk and not na(s.ll)
+                    line.delete(s.ll)
+                    label.delete(s.lb)
+                    s.ll := na
+                    s.lb := na
+
+var array<SsBox> ss_asia_a = array.new<SsBox>()
+var array<SsBox> ss_lon_a = array.new<SsBox>()
+var array<SsBox> ss_nyam_a = array.new<SsBox>()
+var array<SsBox> ss_lunch_a = array.new<SsBox>()
+var array<SsBox> ss_nypm_a = array.new<SsBox>()
+if ss_tf
+    ss_run(ss_asia_a, ss_show_asia, ss_asia_col, ss_min(ss_asia_s_in), ss_min(ss_asia_e_in), ss_asia_lbl, ss_asia_h_tag, ss_asia_l_tag, ss_sl_show_asia, ss_asia_sl_pos, ss_asia_sl_col)
+    ss_run(ss_lon_a, ss_show_lon, ss_lon_col, ss_min(ss_lon_s_in), ss_min(ss_lon_e_in), ss_lon_lbl, ss_lon_h_tag, ss_lon_l_tag, ss_sl_show_lon, ss_lon_sl_pos, ss_lon_sl_col)
+    ss_run(ss_nyam_a, ss_show_nyam, ss_nyam_col, ss_min(ss_nyam_s_in), ss_min(ss_nyam_e_in), ss_nyam_lbl, ss_nyam_h_tag, ss_nyam_l_tag, ss_sl_show_nyam, ss_nyam_sl_pos, ss_nyam_sl_col)
+    ss_run(ss_lunch_a, ss_show_lunch, ss_lunch_col, ss_min(ss_lunch_s_in), ss_min(ss_lunch_e_in), ss_lunch_lbl, ss_lunch_h_tag, ss_lunch_l_tag, ss_sl_show_lunch, ss_lunch_sl_pos, ss_lunch_sl_col)
+    ss_run(ss_nypm_a, ss_show_nypm, ss_nypm_col, ss_min(ss_nypm_s_in), ss_min(ss_nypm_e_in), ss_nypm_lbl, ss_nypm_h_tag, ss_nypm_l_tag, ss_sl_show_nypm, ss_nypm_sl_pos, ss_nypm_sl_col)
