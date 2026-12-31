@@ -1,5 +1,5 @@
 //@version=6
-indicator("Key Levels 2.4.0", shorttitle="Key Levels", overlay=true,
+indicator("Key Levels 2.4.1", shorttitle="Key Levels", overlay=true,
           max_lines_count=500, max_labels_count=500, max_boxes_count=500)
 
 // Four separate sets of levels in one indicator:
@@ -643,6 +643,8 @@ string gp_rt_hrs = input.session("0930-1615", "Custom Hours", group=gp_GRT, disp
     tooltip="Used when Market is Custom: the regular session's open and close, New York time, within one day.")
 string gp_rt_px  = input.string("Auto", "Close Price", options=["Auto","Settlement","Last Trade"], group=gp_GRT, display=display.none,
     tooltip="What the gap is measured from. Last Trade: the last trade before the session close (e.g. 16:14 for Equity Index). Settlement: CME's daily settlement price, which can differ from the last trade by a few ticks; its line starts on the latest candle before the close that traded that price. Auto: Last Trade for Equity Index and Custom, Settlement for every other market. 1OZ and SIC always use Last Trade: they trade around the clock and their daily close is the 17:00 trade, not the settlement.")
+bool   ss_col_in = input.bool(true, "Space Labels with Key Levels", group=ss_GLL, display=display.none,
+    tooltip="Untaken session highs and lows join the Key Levels label column, so labels at the same price are spread apart. Their lines run to the Label Offset in General instead of the H-Line Extension. Works while Labels past line end is on. Off places session labels on their own.")
 
 // ===========================================================================
 // CALENDAR (New York)
@@ -1379,6 +1381,7 @@ type SsBox
     label lb
 
 int  ss_bar = int(timeframe.in_seconds() * 1000)
+bool ss_col = ss_col_in and ss_sl_lbl_past   // untaken labels go in the shared column
 bool ss_tf  = timeframe.in_seconds() <= 3600
 int  ss_tc  = hour(time, ss_tz) * 60 + minute(time, ss_tz)
 var int ss_day = 0   // trading days so far, for Show Previous Sessions
@@ -1452,11 +1455,21 @@ ss_run(array<SsBox> a, bool on, color col, int ts, int te, string nm, string hta
             if na(s.hi_tk) and high >= s.hi
                 s.hi_tk := time + ss_sl_grace * ss_bar
                 ss_place(s.hl, s.hb, true, s.hi_t, s.hi_tk, true, pos)
+                if ss_col
+                    label.set_text(s.hb, ss_txt(htag, s.hi, s.hi_t))
+            else if na(s.hi_tk) and barstate.islast and ss_col
+                line.set_x2(s.hl, time)
+                label.set_text(s.hb, "")
             else if na(s.hi_tk) and barstate.islast
                 ss_place(s.hl, s.hb, true, s.hi_t, time + ss_extend_bars * ss_bar, false, pos)
             if na(s.lo_tk) and low <= s.lo
                 s.lo_tk := time + ss_sl_grace * ss_bar
                 ss_place(s.ll, s.lb, false, s.lo_t, s.lo_tk, true, pos)
+                if ss_col
+                    label.set_text(s.lb, ss_txt(ltag, s.lo, s.lo_t))
+            else if na(s.lo_tk) and barstate.islast and ss_col
+                line.set_x2(s.ll, time)
+                label.set_text(s.lb, "")
             else if na(s.lo_tk) and barstate.islast
                 ss_place(s.ll, s.lb, false, s.lo_t, time + ss_extend_bars * ss_bar, false, pos)
             if ss_sl_remove_taken
@@ -1485,7 +1498,8 @@ if ss_tf
 
 // A script can have 500 lines. When need more are about to be drawn than fit, the oldest
 // session days are removed first, so Key Levels and gaps stay complete.
-ss_lines(SsBox s) => (na(s.md) ? 0 : 1) + (na(s.hl) ? 0 : 1) + (na(s.ll) ? 0 : 1)
+ss_open(line ln, int tk) => ss_col and not na(ln) and na(tk)
+ss_lines(SsBox s) => (na(s.md) ? 0 : 1) + (na(s.hl) ? 0 : 1) + (na(s.ll) ? 0 : 1) + (ss_open(s.hl, s.hi_tk) ? 2 : 0) + (ss_open(s.ll, s.lo_tk) ? 2 : 0)
 ss_pick(int i) => i == 1 ? ss_asia_a : i == 2 ? ss_lon_a : i == 3 ? ss_nyam_a : i == 4 ? ss_lunch_a : ss_nypm_a
 ss_room(int need) =>
     int used = need
@@ -1626,6 +1640,16 @@ gp_line(GpCfg c, float p, int x, string sty, int w, string txt, bool bold) =>
     else
         bare.push(Mark.new(p, x, "", c.lcol, sty, w, c.tcol, c.tsz, c.tpos, false))
 
+// Untaken session highs and lows for the label column. Their own lines already reach the
+// current bar, so only the part past it is drawn with the rest.
+ss_marks(array<SsBox> a, color col, string htag, string ltag, color tcol) =>
+    string sz = ss_sl_lbl_sz == "tiny" ? "Tiny" : ss_sl_lbl_sz == "normal" ? "Normal" : ss_sl_lbl_sz == "large" ? "Large" : "Small"
+    for s in a
+        if not s.live and ss_open(s.hl, s.hi_tk)
+            marks.push(Mark.new(s.hi, time, ss_txt(htag, s.hi, s.hi_t), color.new(col, 0), ss_sl_sty_in, ss_sl_w, color.new(tcol, 0), sz, "Middle", false))
+        if not s.live and ss_open(s.ll, s.lo_tk)
+            marks.push(Mark.new(s.lo, time, ss_txt(ltag, s.lo, s.lo_t), color.new(col, 0), ss_sl_sty_in, ss_sl_w, color.new(tcol, 0), sz, "Middle", false))
+
 // High and low from where each price was set, the rest from the open toward the prior close
 gp_draw(GpSet s, GpCfg cur, GpCfg prv) =>
     int n = s.g.size()
@@ -1696,6 +1720,14 @@ if barstate.islast
         gp_draw(gp_nw, gp_nwc, gp_nwp)
         gp_draw(gp_nd, gp_ndc, gp_ndp)
         gp_draw(gp_rt, gp_rtc, gp_rtp)
+    if ss_col
+        // Room is made before the session labels join: 3 lines is the most a label can need
+        ss_room(lns.size() + bare.size() * 2 + marks.size() * 3)
+        ss_marks(ss_asia_a, ss_asia_col, ss_asia_h_tag, ss_asia_l_tag, ss_asia_sl_col)
+        ss_marks(ss_lon_a, ss_lon_col, ss_lon_h_tag, ss_lon_l_tag, ss_lon_sl_col)
+        ss_marks(ss_nyam_a, ss_nyam_col, ss_nyam_h_tag, ss_nyam_l_tag, ss_nyam_sl_col)
+        ss_marks(ss_lunch_a, ss_lunch_col, ss_lunch_h_tag, ss_lunch_l_tag, ss_lunch_sl_col)
+        ss_marks(ss_nypm_a, ss_nypm_col, ss_nypm_h_tag, ss_nypm_l_tag, ss_nypm_sl_col)
 
     int n = marks.size()
     if n > 0
@@ -1756,7 +1788,8 @@ if barstate.islast
         int need  = lns.size() + bare.size() * 2
         for j = 0 to n - 1
             need += math.abs(ys.get(j) - marks.get(ord.get(j)).price) > gap / 100 ? 3 : 2
-        ss_room(need)
+        if not ss_col
+            ss_room(need)
         for j = 0 to n - 1
             Mark  m     = marks.get(ord.get(j))
             float y     = ys.get(j)

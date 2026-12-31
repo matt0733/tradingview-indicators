@@ -10,8 +10,8 @@ Four separate sets of levels in one indicator:
 - **Gaps:** weekly (NWOG), daily (NDOG) and regular session (RTH) opening gaps, with their
   50% and quarter levels.
 
-Key Levels, True Opens and gap labels are spaced together. Session labels are not, so they can
-overlap the others.
+All labels at the right edge are spaced together. Turn **Space Labels with Key Levels** off (in
+Session High / Low Lines) to place session labels on their own; they can then overlap the others.
 
 Built for live trading and Bar Replay. All times are New York; Sessions has its own
 Timezone setting.
@@ -211,7 +211,7 @@ session days are removed first, so Key Levels, True Opens and gaps stay complete
 
 | Section | Settings (default) |
 |---|---|
-| General (everything except Sessions) | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). |
+| General (Sessions uses only the label placement settings, and not Show Price in Label) | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). |
 | Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (on) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
@@ -221,13 +221,14 @@ session days are removed first, so Key Levels, True Opens and gaps stay complete
 | Sessions | Timezone (New York), Show Previous Sessions (20), Box Border Style (None) and Width (1), H-Line Extension (5 bars), Show Session Midpoint (off), Midpoint Style (Dashed) and Thickness (1), Show Session Boxes (off) |
 | Session Times | Each session's switch, color, start and end time, box label, and High and Low tags |
 | Session Box Labels | Show Box Labels (on), Position (Top Left), Color (black), Size (small) |
-| Session High / Low Lines | Show H/L Lines (on), each session's switch, label position (Right) and color, Extend after taken (0 candles), Remove after taken (off), Show Price in Label (on), Show Date in Label (on), Line Style (Solid), Thickness (1), Label Size (small), Labels past line end (on) |
+| Session High / Low Lines | Show H/L Lines (on), each session's switch, label position (Right) and color, Extend after taken (0 candles), Remove after taken (off), Show Price in Label (on), Show Date in Label (on), Line Style (Solid), Thickness (1), Label Size (small), Labels past line end (on), Space Labels with Key Levels (on). With it on, untaken highs and lows run to the Label Offset instead of the H-Line Extension |
 | NWOG, NDOG, RTH Gap | Current (on) and Previous (NWOG on, NDOG and RTH off), each with line color, type and width, text color, size, placement, Date (on) and Bold (on), Mid Line and Quarters with type, width, Bold and Label. Show Last (NWOG and NDOG 5, RTH 2). Quarters are on for RTH only. RTH also has Market (Auto), Custom Hours and Close Price (Auto) |
 
 ## Changes
 
 | Version | Change |
 |---|---|
+| 2.4.1 | Untaken session highs and lows are spaced with the other labels, so labels at the same price no longer overlap. Space Labels with Key Levels turns it off |
 | 2.4.0 | Gaps: NWOG, NDOG and RTH, the current one and up to 5 previous. The oldest session days make room when a chart needs more than 500 lines |
 | 2.3.1 | Sessions defaults: boxes off, taken lines kept, labels past the line end |
 | 2.3.0 | Sessions: high and low lines for five sessions, with optional boxes and midpoints, up to 20 previous days |
