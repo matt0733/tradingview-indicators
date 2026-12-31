@@ -7,7 +7,7 @@ trading. All times are New York unless noted.
 | Indicator | Version | What it does |
 |---|---|---|
 | [SMT Divergence](smt_divergence/) | 2.0.0 | Marks SMT divergence between the chart and one or two comparison markets (ES, YM by default) |
-| [Key Levels](key_levels/) | 2.3.1 | Previous monthly, weekly and daily highs and lows, the premarket high and low, monthly, weekly and daily opens and closes, the eight Quarterly Theory true opens, and session highs and lows with optional boxes; built for live trading and Bar Replay |
+| [Key Levels](key_levels/) | 2.4.0 | Previous monthly, weekly and daily highs and lows, the premarket high and low, monthly, weekly and daily opens and closes, the eight Quarterly Theory true opens, session highs and lows with optional boxes, and NWOG, NDOG and RTH opening gaps; built for live trading and Bar Replay |
 | [Core Levels](core_levels/) | 1.6.0 | A simplified, current-only set: previous month, week and day highs and lows (up to 3 days), previous day close, Asia, London, NY AM and NY PM highs and lows, midnight open, premarket high and low, the RTH opening range gap, and the current NWOG and NDOG; built for live trading and Bar Replay |
 | [Opening Gaps](opening_gaps/) | 1.9.1 | New Week, New Day and RTH opening gaps with mid and quarter levels; RTH per market (equities, Treasuries, energy, metals) |
 | [Macros](macros/) | 1.2.1 | Boxes over the hourly :50–:10 macro windows with a line at each macro's open |

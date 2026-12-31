@@ -1,8 +1,8 @@
 //@version=6
-indicator("Key Levels 2.3.1", shorttitle="Key Levels", overlay=true,
+indicator("Key Levels 2.4.0", shorttitle="Key Levels", overlay=true,
           max_lines_count=500, max_labels_count=500, max_boxes_count=500)
 
-// Three separate sets of levels in one indicator:
+// Four separate sets of levels in one indicator:
 //   Key Levels - previous months', week's and days' highs and lows. The price comes
 //     from the monthly, weekly or daily candle, and the line starts on the chart's
 //     own candle that made it, so it is as exact as the chart's timeframe allows.
@@ -12,6 +12,8 @@ indicator("Key Levels 2.3.1", shorttitle="Key Levels", overlay=true,
 //     cycle's second quarter (Q2), read from its own timeframe's candle.
 //   Sessions - each session's high and low until price takes them, with an optional
 //     box and midpoint. Up to 20 previous days, on 1-hour and lower charts.
+//   Gaps - weekly (NWOG), daily (NDOG) and regular session (RTH) opening gaps, with their
+//     50% and quarter levels. The current one and up to 5 previous, on intraday charts.
 // Only completed periods and candles that have already opened are used, so nothing
 // looks ahead in Bar Replay. All times are New York
 // unless the Sessions timezone is changed.
@@ -472,6 +474,177 @@ bool   ss_sl_lbl_past   = input.bool(true, "Labels past line end", group=ss_GLL,
 bool   ss_show_boxes  = input.bool(false, "Show Session Boxes", group=ss_GEN, display=display.none, tooltip="Draw the colored box and box label over each session. Turn off to keep only the high/low and midpoint lines, which behave the same either way.")
 
 // ===========================================================================
+// INPUTS - GAPS (declared last so saved settings keep their places)
+// ===========================================================================
+string gp_GNW = "NWOG"
+bool   gp_nwc_on   = input.bool(true, "Current", group=gp_GNW, display=display.none, inline="nwc0", tooltip="New Week Opening Gap: Friday's 16:59 close to Sunday's 18:00 open (New York time). Quarter and mid levels are measured from the open toward the prior close, so 25% means the gap is a quarter filled.")
+color  gp_nwc_lcol = input.color(#673AB7, "Line", group=gp_GNW, display=display.none, inline="nwc1")
+string gp_nwc_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwc1")
+int    gp_nwc_lw   = input.int(2, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwc1")
+color  gp_nwc_tcol = input.color(#673AB7, "Text", group=gp_GNW, display=display.none, inline="nwc2")
+string gp_nwc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GNW, display=display.none, inline="nwc2")
+string gp_nwc_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GNW, display=display.none, inline="nwc2")
+bool   gp_nwc_date = input.bool(true, "Date", group=gp_GNW, display=display.none, inline="nwc2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'NWOG High 09/13'.")
+bool   gp_nwc_bold = input.bool(true, "Bold", group=gp_GNW, display=display.none, inline="nwc2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_nwc_mid  = input.bool(true, "Mid Line", group=gp_GNW, display=display.none, inline="nwc3")
+string gp_nwc_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwc3")
+int    gp_nwc_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwc3")
+bool   gp_nwc_mbold = input.bool(false, "Bold", group=gp_GNW, display=display.none, inline="nwc3")
+bool   gp_nwc_mlbl = input.bool(true, "Label", group=gp_GNW, display=display.none, inline="nwc3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_nwc_qtr  = input.bool(false, "Quarters", group=gp_GNW, display=display.none, inline="nwc4")
+string gp_nwc_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwc4")
+int    gp_nwc_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwc4")
+bool   gp_nwc_qbold = input.bool(false, "Bold", group=gp_GNW, display=display.none, inline="nwc4")
+bool   gp_nwc_qlbl = input.bool(true, "Label", group=gp_GNW, display=display.none, inline="nwc4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+
+bool   gp_nwp_on   = input.bool(true, "Previous", group=gp_GNW, display=display.none, inline="nwp0")
+int    gp_nwp_keep = input.int(5, "Show Last:", minval=1, maxval=5, group=gp_GNW, display=display.none, inline="nwp0",
+    tooltip="How many NWOG gaps before the current one to draw, each in the Previous styling below. The current gap is controlled by its own checkbox above.")
+color  gp_nwp_lcol = input.color(#8A8D97, "Line", group=gp_GNW, display=display.none, inline="nwp1")
+string gp_nwp_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwp1")
+int    gp_nwp_lw   = input.int(1, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwp1")
+color  gp_nwp_tcol = input.color(#8A8D97, "Text", group=gp_GNW, display=display.none, inline="nwp2")
+string gp_nwp_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GNW, display=display.none, inline="nwp2")
+string gp_nwp_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GNW, display=display.none, inline="nwp2")
+bool   gp_nwp_date = input.bool(true, "Date", group=gp_GNW, display=display.none, inline="nwp2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'NWOG High 09/13'.")
+bool   gp_nwp_bold = input.bool(true, "Bold", group=gp_GNW, display=display.none, inline="nwp2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_nwp_mid  = input.bool(true, "Mid Line", group=gp_GNW, display=display.none, inline="nwp3")
+string gp_nwp_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwp3")
+int    gp_nwp_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwp3")
+bool   gp_nwp_mbold = input.bool(false, "Bold", group=gp_GNW, display=display.none, inline="nwp3")
+bool   gp_nwp_mlbl = input.bool(true, "Label", group=gp_GNW, display=display.none, inline="nwp3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_nwp_qtr  = input.bool(false, "Quarters", group=gp_GNW, display=display.none, inline="nwp4")
+string gp_nwp_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GNW, display=display.none, inline="nwp4")
+int    gp_nwp_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GNW, display=display.none, inline="nwp4")
+bool   gp_nwp_qbold = input.bool(false, "Bold", group=gp_GNW, display=display.none, inline="nwp4")
+bool   gp_nwp_qlbl = input.bool(false, "Label", group=gp_GNW, display=display.none, inline="nwp4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+
+// ===========================================================================
+// INPUTS - NDOG
+// ===========================================================================
+string gp_GND = "NDOG"
+bool   gp_ndc_on   = input.bool(true, "Current", group=gp_GND, display=display.none, inline="ndc0", tooltip="New Day Opening Gap: the 16:59 close to the 18:00 open, Monday through Thursday (New York time). Quarter and mid levels are measured from the open toward the prior close.")
+color  gp_ndc_lcol = input.color(#2962FF, "Line", group=gp_GND, display=display.none, inline="ndc1")
+string gp_ndc_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndc1")
+int    gp_ndc_lw   = input.int(2, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndc1")
+color  gp_ndc_tcol = input.color(#2962FF, "Text", group=gp_GND, display=display.none, inline="ndc2")
+string gp_ndc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GND, display=display.none, inline="ndc2")
+string gp_ndc_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GND, display=display.none, inline="ndc2")
+bool   gp_ndc_date = input.bool(true, "Date", group=gp_GND, display=display.none, inline="ndc2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'NDOG High 09/13'.")
+bool   gp_ndc_bold = input.bool(true, "Bold", group=gp_GND, display=display.none, inline="ndc2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_ndc_mid  = input.bool(true, "Mid Line", group=gp_GND, display=display.none, inline="ndc3")
+string gp_ndc_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndc3")
+int    gp_ndc_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndc3")
+bool   gp_ndc_mbold = input.bool(false, "Bold", group=gp_GND, display=display.none, inline="ndc3")
+bool   gp_ndc_mlbl = input.bool(true, "Label", group=gp_GND, display=display.none, inline="ndc3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_ndc_qtr  = input.bool(false, "Quarters", group=gp_GND, display=display.none, inline="ndc4")
+string gp_ndc_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndc4")
+int    gp_ndc_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndc4")
+bool   gp_ndc_qbold = input.bool(false, "Bold", group=gp_GND, display=display.none, inline="ndc4")
+bool   gp_ndc_qlbl = input.bool(true, "Label", group=gp_GND, display=display.none, inline="ndc4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+
+bool   gp_ndp_on   = input.bool(false, "Previous", group=gp_GND, display=display.none, inline="ndp0")
+int    gp_ndp_keep = input.int(5, "Show Last:", minval=1, maxval=5, group=gp_GND, display=display.none, inline="ndp0",
+    tooltip="How many NDOG gaps before the current one to draw, each in the Previous styling below. The current gap is controlled by its own checkbox above.")
+color  gp_ndp_lcol = input.color(#6A6D78, "Line", group=gp_GND, display=display.none, inline="ndp1")
+string gp_ndp_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndp1")
+int    gp_ndp_lw   = input.int(1, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndp1")
+color  gp_ndp_tcol = input.color(#6A6D78, "Text", group=gp_GND, display=display.none, inline="ndp2")
+string gp_ndp_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GND, display=display.none, inline="ndp2")
+string gp_ndp_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GND, display=display.none, inline="ndp2")
+bool   gp_ndp_date = input.bool(true, "Date", group=gp_GND, display=display.none, inline="ndp2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'NDOG High 09/13'.")
+bool   gp_ndp_bold = input.bool(true, "Bold", group=gp_GND, display=display.none, inline="ndp2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_ndp_mid  = input.bool(true, "Mid Line", group=gp_GND, display=display.none, inline="ndp3")
+string gp_ndp_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndp3")
+int    gp_ndp_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndp3")
+bool   gp_ndp_mbold = input.bool(false, "Bold", group=gp_GND, display=display.none, inline="ndp3")
+bool   gp_ndp_mlbl = input.bool(true, "Label", group=gp_GND, display=display.none, inline="ndp3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_ndp_qtr  = input.bool(false, "Quarters", group=gp_GND, display=display.none, inline="ndp4")
+string gp_ndp_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GND, display=display.none, inline="ndp4")
+int    gp_ndp_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GND, display=display.none, inline="ndp4")
+bool   gp_ndp_qbold = input.bool(false, "Bold", group=gp_GND, display=display.none, inline="ndp4")
+bool   gp_ndp_qlbl = input.bool(false, "Label", group=gp_GND, display=display.none, inline="ndp4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+
+// ===========================================================================
+// INPUTS - RTH GAP
+// ===========================================================================
+string gp_GRT = "RTH Gap"
+bool   gp_rtc_on   = input.bool(true, "Current", group=gp_GRT, display=display.none, inline="rtc0", tooltip="Regular Trading Hours Opening Range Gap: the regular session's close to the next regular open, Monday through Friday (New York time) - for Equity Index the 16:14 close to the next 09:30 open. The session, and whether the close is the last trade or the settlement, are set by Market and Close Price at the bottom of this section. Quarter and mid levels are measured from the open toward the prior close. Futures holidays (e.g. Labor Day) are skipped, so the next day's gap runs from the last real session's close. When the chart's bars land exactly on the open and close (e.g. 1, 3, 5, 15m for Equity Index) the gap is read from them; on every other intraday timeframe the prices come from the largest timeframe at or below the chart's own that does, which gives identical prices.")
+color  gp_rtc_lcol = input.color(#F23645, "Line", group=gp_GRT, display=display.none, inline="rtc1")
+string gp_rtc_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtc1")
+int    gp_rtc_lw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtc1")
+color  gp_rtc_tcol = input.color(#F23645, "Text", group=gp_GRT, display=display.none, inline="rtc2")
+string gp_rtc_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GRT, display=display.none, inline="rtc2")
+string gp_rtc_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GRT, display=display.none, inline="rtc2")
+bool   gp_rtc_date = input.bool(true, "Date", group=gp_GRT, display=display.none, inline="rtc2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'RTH High 09/13'.")
+bool   gp_rtc_bold = input.bool(true, "Bold", group=gp_GRT, display=display.none, inline="rtc2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_rtc_mid  = input.bool(true, "Mid Line", group=gp_GRT, display=display.none, inline="rtc3")
+string gp_rtc_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtc3")
+int    gp_rtc_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtc3")
+bool   gp_rtc_mbold = input.bool(false, "Bold", group=gp_GRT, display=display.none, inline="rtc3")
+bool   gp_rtc_mlbl = input.bool(true, "Label", group=gp_GRT, display=display.none, inline="rtc3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_rtc_qtr  = input.bool(true, "Quarters", group=gp_GRT, display=display.none, inline="rtc4")
+string gp_rtc_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtc4")
+int    gp_rtc_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtc4")
+bool   gp_rtc_qbold = input.bool(false, "Bold", group=gp_GRT, display=display.none, inline="rtc4")
+bool   gp_rtc_qlbl = input.bool(true, "Label", group=gp_GRT, display=display.none, inline="rtc4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+
+bool   gp_rtp_on   = input.bool(false, "Previous", group=gp_GRT, display=display.none, inline="rtp0")
+int    gp_rtp_keep = input.int(2, "Show Last:", minval=1, maxval=5, group=gp_GRT, display=display.none, inline="rtp0",
+    tooltip="How many RTH gaps before the current one to draw, each in the Previous styling below. The current gap is controlled by its own checkbox above.")
+color  gp_rtp_lcol = input.color(#4A4D57, "Line", group=gp_GRT, display=display.none, inline="rtp1")
+string gp_rtp_lsty = input.string("Solid", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtp1")
+int    gp_rtp_lw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtp1")
+color  gp_rtp_tcol = input.color(#4A4D57, "Text", group=gp_GRT, display=display.none, inline="rtp2")
+string gp_rtp_tsz  = input.string("Small", "", options=["Tiny","Small","Normal","Large"], group=gp_GRT, display=display.none, inline="rtp2")
+string gp_rtp_tpos = input.string("Middle", "", options=["Top","Middle","Bottom"], group=gp_GRT, display=display.none, inline="rtp2")
+bool   gp_rtp_date = input.bool(true, "Date", group=gp_GRT, display=display.none, inline="rtp2",
+    tooltip="Append the date of the gap's open to every label of these gaps, as MM/DD - e.g. 'RTH High 09/13'.")
+bool   gp_rtp_bold = input.bool(true, "Bold", group=gp_GRT, display=display.none, inline="rtp2",
+    tooltip="Bold the High and Low labels. The 50% and quarter labels have their own Bold on the Mid Line and Quarters rows.")
+bool   gp_rtp_mid  = input.bool(true, "Mid Line", group=gp_GRT, display=display.none, inline="rtp3")
+string gp_rtp_msty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtp3")
+int    gp_rtp_mw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtp3")
+bool   gp_rtp_mbold = input.bool(false, "Bold", group=gp_GRT, display=display.none, inline="rtp3")
+bool   gp_rtp_mlbl = input.bool(false, "Label", group=gp_GRT, display=display.none, inline="rtp3",
+    tooltip="Show the 50% label. Off draws the mid line without any text.")
+bool   gp_rtp_qtr  = input.bool(true, "Quarters", group=gp_GRT, display=display.none, inline="rtp4")
+string gp_rtp_qsty = input.string("Dotted", "", options=["Solid","Dashed","Dotted"], group=gp_GRT, display=display.none, inline="rtp4")
+int    gp_rtp_qw   = input.int(1, "", minval=1, maxval=10, group=gp_GRT, display=display.none, inline="rtp4")
+bool   gp_rtp_qbold = input.bool(false, "Bold", group=gp_GRT, display=display.none, inline="rtp4")
+bool   gp_rtp_qlbl = input.bool(false, "Label", group=gp_GRT, display=display.none, inline="rtp4",
+    tooltip="Show the 25% and 75% labels. Off draws the quarter lines without any text.")
+// Added after the styling inputs so charts and templates saved with earlier
+// versions keep every setting above in place.
+string gp_rt_mkt = input.string("Auto", "Market", options=["Auto","Equity Index","Treasuries","Crude Oil","Natural Gas","Gold","Silver","Copper","Custom"],
+    group=gp_GRT, display=display.none,
+    tooltip="Sets the regular session the RTH gap runs between (New York time): Equity Index 09:30-16:15, Treasuries 08:20-15:00, Crude Oil and Natural Gas 09:00-14:30, Gold 08:20-13:30, Silver 08:25-13:25, Copper 08:10-13:00 (CME's floor hours; each close is where that market's settlement window ends). Auto picks from the chart's own symbol: ZT, ZF, ZN, TN, ZB, TWE, UB = Treasuries; CL, MCL, QM = Crude Oil; NG, MNG, QG = Natural Gas; GC, MGC, QO, 1OZ = Gold; SI, SIL, QI, SIC = Silver; HG, MHG, QC = Copper; anything else = Equity Index.")
+string gp_rt_hrs = input.session("0930-1615", "Custom Hours", group=gp_GRT, display=display.none,
+    tooltip="Used when Market is Custom: the regular session's open and close, New York time, within one day.")
+string gp_rt_px  = input.string("Auto", "Close Price", options=["Auto","Settlement","Last Trade"], group=gp_GRT, display=display.none,
+    tooltip="What the gap is measured from. Last Trade: the last trade before the session close (e.g. 16:14 for Equity Index). Settlement: CME's daily settlement price, which can differ from the last trade by a few ticks; its line starts on the latest candle before the close that traded that price. Auto: Last Trade for Equity Index and Custom, Settlement for every other market. 1OZ and SIC always use Last Trade: they trade around the clock and their daily close is the 17:00 trade, not the settlement.")
+
+// ===========================================================================
 // CALENDAR (New York)
 // ===========================================================================
 const string TZ     = "America/New_York"
@@ -595,6 +768,32 @@ so_far(string tf) =>
     h := nw ? high : math.max(h, high)
     l := nw ? low  : math.min(l, low)
     [h0, l0]
+
+// [open time, open, prior close, prior close time] per gap, oldest first. A new array
+// only when a gap is added, so bars without one share it and use no extra memory.
+gp_push(array<float> a, float pc, int pc_t) =>
+    array<float> b = a.copy()
+    b.push(time), b.push(open), b.push(pc), b.push(pc_t)
+    while b.size() > 28
+        b.shift()
+    b
+
+gp_eve() =>
+    var float pc   = na
+    var int   pc_t = na
+    var array<float> nw = array.new<float>()
+    var array<float> nd = array.new<float>()
+    int h = hour(time, TZ)
+    int d = dayofweek(time, TZ)
+    if h == 18 and minute(time, TZ) < 30 and not na(pc) and pc != open
+        if d == dayofweek.sunday
+            nw := gp_push(nw, pc, pc_t)
+        else if d >= dayofweek.monday and d <= dayofweek.thursday
+            nd := gp_push(nd, pc, pc_t)
+    if h < 17
+        pc   := close
+        pc_t := time_close - 1
+    [nw, nd]
 
 hourly() =>
     [p, t]   = weekly()
@@ -888,6 +1087,41 @@ if pr_vis
             step_pre(pre, in_t.get(i), in_h.get(i), in_l.get(i), time)
 
 // ===========================================================================
+// REGULAR SESSION OF THE RTH GAP
+// ===========================================================================
+// Seconds since midnight of an "HHMM" time
+gp_hhmm_sec(string s) =>
+    int(str.tonumber(str.substring(s, 0, 2))) * 3600 + int(str.tonumber(str.substring(s, 2, 4))) * 60
+
+string gp_rk = "," + syminfo.root + ","
+string gp_RT_MKT = gp_rt_mkt != "Auto" ? gp_rt_mkt : str.contains(",ZT,ZF,ZN,TN,ZB,TWE,UB,", gp_rk) ? "Treasuries" : str.contains(",CL,MCL,QM,", gp_rk) ? "Crude Oil" :
+     str.contains(",NG,MNG,QG,", gp_rk) ? "Natural Gas" : str.contains(",GC,MGC,QO,1OZ,", gp_rk) ? "Gold" : str.contains(",SI,SIL,QI,SIC,", gp_rk) ? "Silver" : str.contains(",HG,MHG,QC,", gp_rk) ? "Copper" : "Equity Index"
+string gp_RT_HRS = gp_RT_MKT == "Treasuries" ? "0820-1500" : gp_RT_MKT == "Crude Oil" or gp_RT_MKT == "Natural Gas" ? "0900-1430" : gp_RT_MKT == "Gold" ? "0820-1330" :
+     gp_RT_MKT == "Silver" ? "0825-1325" : gp_RT_MKT == "Copper" ? "0810-1300" : gp_RT_MKT == "Custom" ? gp_rt_hrs : "0930-1615"
+int  gp_S_RTH_OPEN  = gp_hhmm_sec(str.substring(gp_RT_HRS, 0, 4))
+int  gp_S_RTH_CLOSE = gp_hhmm_sec(str.substring(gp_RT_HRS, 5, 9))
+// 1OZ and SIC trade around the clock; their daily close is the 17:00 trade, so
+// it can't stand in for the settlement.
+bool gp_RT_SETTLE   = (gp_rt_px == "Settlement" or (gp_rt_px == "Auto" and gp_RT_MKT != "Equity Index" and gp_RT_MKT != "Custom"))
+     and not array.from("1OZ", "SIC").includes(syminfo.root)
+
+// The trading date a bar belongs to, against the calendar date it trades on.
+// CME folds a holiday's Globex trading into the next trading date, so a holiday
+// morning's bars carry the next day's date and have no regular session.
+gp_ymd(int t, string tz) =>
+    year(t, tz) * 10000 + month(t, tz) * 100 + dayofmonth(t, tz)
+gp_own_trading_day() =>
+    gp_ymd(time_tradingday, "UTC") == gp_ymd(time, TZ)
+
+// Candles of the last trading day that had a regular session, and the last candle that
+// opened before 17:00
+var array<int>   gp_ot = array.new<int>()
+var array<float> gp_oh = array.new<float>()
+var array<float> gp_ol = array.new<float>()
+var int gp_eve_x = na
+var bool gp_ses = false   // the day in progress has had a regular session
+
+// ===========================================================================
 // OPENS AND CLOSES
 // ===========================================================================
 // Prices come from the monthly, weekly and daily candles. The open of a candle in
@@ -898,7 +1132,7 @@ months() =>
      close[1], close[2], close[3], close[4], close[5], close[6]]
 
 [md0, mo0, mo1, mo2, mo3, mo4, mo5, mo6, mc1, mc2, mc3, mc4, mc5, mc6] = request.security(sym, cs <= timeframe.in_seconds("1M") ? "1M" : timeframe.period, months(), lookahead=barmerge.lookahead_on)
-[day_o, day_c1] = request.security(sym, cs <= timeframe.in_seconds("1D") ? "1D" : timeframe.period, [open, close[1]], lookahead=barmerge.lookahead_on)
+[day_o, day_c1, day_c2, day_c3, day_c4, day_c5, day_c6] = request.security(sym, cs <= timeframe.in_seconds("1D") ? "1D" : timeframe.period, [open, close[1], close[2], close[3], close[4], close[5], close[6]], lookahead=barmerge.lookahead_on)
 
 bool m_ok = cs <= timeframe.in_seconds("1M")
 bool d_ok = cs <= timeframe.in_seconds("1D")
@@ -975,208 +1209,152 @@ else
         xp_lt := close[1]
 if cs < 86400
     if d_new
+        if gp_ses
+            gp_ot := bar_t.copy()
+            gp_oh := bar_h.copy()
+            gp_ol := bar_l.copy()
+            gp_ses := false
         bar_t.clear()
         bar_h.clear()
         bar_l.clear()
     bar_t.push(time)
     bar_h.push(high)
     bar_l.push(low)
+    int gp_s = hour(time, TZ) * 3600 + minute(time, TZ) * 60 + second(time, TZ)
+    int gp_d = dayofweek(time, TZ)
+    if gp_d >= dayofweek.monday and gp_d <= dayofweek.friday and gp_s + cs > gp_S_RTH_OPEN and gp_s < gp_S_RTH_CLOSE and gp_own_trading_day()
+        gp_ses := true
 
 // ===========================================================================
-// DRAWING
+// OPENING GAPS (intraday charts)
 // ===========================================================================
-type Mark
-    float  price
-    int    x
-    string txt
-    color  lcol
-    string lsty
-    int    lw
-    color  tcol
-    string tsz
-    string tpos
-    bool   bold
 
-f_style(string s) =>
-    switch s
-        "Dashed" => line.style_dashed
-        "Dotted" => line.style_dotted
-        =>          line.style_solid
+// Follows the regular session candle by candle. True on the candle that opens it, when the
+// last real session's close is known. t, c and td are the candle's open time, close
+// and trading date, and tfs its length in seconds.
+type GpDay
+    float pc
+    int   pc_t
+    float c
+    int   c_t
+    bool  ok = false
+    int   od = 0
 
-f_size(string s) =>
-    switch s
-        "Tiny"   => size.tiny
-        "Normal" => size.normal
-        "Large"  => size.large
-        =>          size.small
+gp_step(GpDay k, int t, float c, int td, int tfs) =>
+    int  s   = hour(t, TZ) * 3600 + minute(t, TZ) * 60 + second(t, TZ)
+    int  d   = dayofweek(t, TZ)
+    int  day = gp_ymd(t, TZ)
+    bool wd  = d >= dayofweek.monday and d <= dayofweek.friday
+    bool hit = false
+    if wd and s + tfs > gp_S_RTH_OPEN and s < gp_S_RTH_CLOSE and day != k.od
+        k.od := day
+        if k.ok
+            k.pc   := k.c
+            k.pc_t := k.c_t
+        k.ok := gp_ymd(td, "UTC") == day
+        hit  := k.ok and not na(k.pc)
+    if k.ok and wd and s >= gp_S_RTH_OPEN and s < gp_S_RTH_CLOSE
+        k.c   := c
+        k.c_t := t + tfs * 1000 - 1
+    hit
 
-f_place(string s) =>
-    switch s
-        "Top"    => label.style_label_lower_left
-        "Bottom" => label.style_label_upper_left
-        =>          label.style_label_left
+gp_rth() =>
+    var GpDay k = GpDay.new()
+    var array<float> g = array.new<float>()
+    if gp_step(k, time, close, time_tradingday, timeframe.in_seconds())
+        g := gp_push(g, k.pc, k.pc_t)
+    g
 
-// A drawing colored straight from an input uses a palette slot that can keep the old
-// color after a change. A rebuilt color travels with the drawing.
-live(color c) => color.new(c, color.t(c))
+// Largest candle size up to 30 minutes that lands on the session's open and close. Above
+// 15 minutes not 15 or 5: those candles are already loaded in full above.
+bool gp_lo = cs <= 900
+float gp_ma = str.tonumber(str.substring(gp_RT_HRS, 2, 4))
+float gp_mb = str.tonumber(str.substring(gp_RT_HRS, 7, 9))
+string gp_tf = gp_ma % 30 == 0 and gp_mb % 30 == 0 ? "30" : gp_lo and gp_ma % 15 == 0 and gp_mb % 15 == 0 ? "15" : gp_ma % 10 == 0 and gp_mb % 10 == 0 ? "10" : gp_lo and gp_ma % 5 == 0 and gp_mb % 5 == 0 ? "5" : gp_ma % 3 == 0 and gp_mb % 3 == 0 ? "3" : gp_ma % 2 == 0 and gp_mb % 2 == 0 ? "2" : "1"
+// Only the last weeks are requested, to keep memory low on markets with long histories.
+// Not from 1-hour candles: that data is already loaded in full above, so the limit would not apply.
+[gp_nw_bf, gp_nd_bf] = request.security(sym, "30", gp_eve(), lookahead=cs > 1800 ? barmerge.lookahead_off : barmerge.lookahead_on, calc_bars_count=2900)
+array<float> gp_rt_bf = request.security(sym, gp_tf, gp_rth(), calc_bars_count=int(86400 / timeframe.in_seconds(gp_tf) * 14), lookahead=cs > timeframe.in_seconds(gp_tf) ? barmerge.lookahead_off : barmerge.lookahead_on)
+// Above 15 minutes the session can open inside a chart bar. Bar Replay then gives the
+// request above the bar's own open, so the gap is read from the candles inside the bar
+// first. Their limit counts back from today even in Bar Replay, so further back than that
+// the request above is all there is.
+[gp_it, gp_io, gp_ic, gp_id] = request.security_lower_tf(sym, gp_tf, [time, open, close, time_tradingday], ignore_invalid_timeframe=true, calc_bars_count=timeframe.in_seconds(gp_tf) < 180 ? 7200 : int(86400 / timeframe.in_seconds(gp_tf) * 60))
+var GpDay gp_k = GpDay.new()
 
-// Price as TradingView shows it, including CBOT's fractions: ZB 106'03, ZN 105'12'5,
-// corn 464'2
-fmt_px(float p) =>
-    int ps = syminfo.pricescale
-    if not array.from(4, 8, 16, 32, 64, 128, 256).includes(ps)
-        str.tostring(p, format.mintick)
-    else
-        float a = math.abs(p) + 1e-9
-        int   w = int(a)
-        float n = (a - w) * math.min(ps, 32)
-        string s = str.tostring(int(ps <= 32 ? math.round(n) : n), ps >= 16 ? "00" : "0")
-        (p < 0 ? "-" : "") + str.tostring(w) + "'" + s + (ps > 32 ? "'" + str.tostring(int((n - int(n)) * 10 + 1e-6)) : "")
+type GpGap
+    float pc
+    float op
+    int   op_t
+    int   pc_x
+    int   op_x
 
-var array<line>  lns   = array.new<line>()
-var array<label> lbs   = array.new<label>()
-var array<Mark>  marks = array.new<Mark>()
+type GpSet
+    int          seen = 0
+    array<GpGap> g
 
-add(bool on, float p, int t, int x, string name, bool dated, color lcol, string lsty, int lw, color tcol, string tsz, string tpos, bool bold, int ses = -1) =>
-    bool hidden = ses >= 0 and ses_mode == "Current session only" and ses != ses_now
-    if on and not na(p) and not hidden
-        string txt = name + (dated ? " " + str.format_time(t, "MM/dd", TZ) : "") + (show_px ? " (" + fmt_px(p) + ")" : "")
-        marks.push(Mark.new(p, x, txt, live(lcol), lsty, lw, live(tcol), tsz, tpos, bold))
-
-// A set of highs and lows. Untaken (or kept) ones join the label column; with Stop at
-// take, a taken one is drawn here in full, with its label at the middle of the line.
-add_levels(array<Level> a, string take, bool abbr, color hc, string hs, int hwd, color htc, string hsz, bool hb, color lc, string lst, int lw, color ltc, string lsz, bool lb) =>
-    for v in a
-        bool taken = not na(v.take)
-        if not (taken and take == "Remove")
-            string nm   = abbr ? v.name : str.substring(v.name, 0, str.length(v.name) - 1) + (v.hi ? "High" : "Low")
-            string txt  = nm + (show_px ? " (" + fmt_px(v.price) + ")" : "")
-            color  lcol = live(v.hi ? hc : lc)
-            color  tcol = live(v.hi ? htc : ltc)
-            string lsty = v.hi ? hs : lst
-            int    wid  = v.hi ? hwd : lw
-            string tsz  = v.hi ? hsz : lsz
-            bool   bold = v.hi ? hb : lb
-            if taken and take == "Stop at take"
-                lns.push(line.new(v.x, v.price, v.take, v.price, xloc=xloc.bar_time, color=lcol, style=f_style(lsty), width=wid))
-                lbs.push(label.new(int(math.avg(v.x, v.take)), v.price, txt, xloc=xloc.bar_time, style=v.hi ? label.style_label_down : label.style_label_up,
-                                   color=color.new(color.white, 100), textcolor=tcol, size=f_size(tsz), text_formatting=bold ? text.format_bold : text.format_none))
-            else
-                marks.push(Mark.new(v.price, v.x, txt, lcol, lsty, wid, tcol, tsz, "Middle", bold))
-
-// Visible price range, for the label spacing
-var float vis_hi = na
-var float vis_lo = na
-if time >= chart.left_visible_bar_time and time <= chart.right_visible_bar_time
-    vis_hi := na(vis_hi) ? high : math.max(vis_hi, high)
-    vis_lo := na(vis_lo) ? low : math.min(vis_lo, low)
-
-if barstate.islast
-    while lns.size() > 0
-        lns.pop().delete()
-    while lbs.size() > 0
-        lbs.pop().delete()
-    marks.clear()
-    add_levels(hm_lv, hm_take, hm_abbr, hmh_lcol, hmh_lsty, hmh_lw, hmh_tcol, hmh_tsz, hmh_tb, hml_lcol, hml_lsty, hml_lw, hml_tcol, hml_tsz, hml_tb)
-    add_levels(hw_lv, hw_take, hw_abbr, hwh_lcol, hwh_lsty, hwh_lw, hwh_tcol, hwh_tsz, hwh_tb, hwl_lcol, hwl_lsty, hwl_lw, hwl_tcol, hwl_tsz, hwl_tb)
-    add_levels(hd_lv, hd_take, hd_abbr, hdh_lcol, hdh_lsty, hdh_lw, hdh_tcol, hdh_tsz, hdh_tb, hdl_lcol, hdl_lsty, hdl_lw, hdl_tcol, hdl_tsz, hdl_tb)
-    if pr_vis and not na(pre.hi)
-        string pr_nm = pr_abbr ? "PMKT-" : "Premarket "
-        array<Level> pr_lv = array.from(Level.new(3, true, pre.hi, pre.hi_x, na, pre.hi_tk, pr_nm + "H"), Level.new(3, false, pre.lo, pre.lo_x, na, pre.lo_tk, pr_nm + "L"))
-        add_levels(pr_lv, pr_take, pr_abbr, prh_lcol, prh_lsty, prh_lw, prh_tcol, prh_tsz, prh_tb, prl_lcol, prl_lsty, prl_lw, prl_tcol, prl_tsz, prl_tb)
-    add(m_ok and xo_cur, mo0, na, xo_x.get(0), hm_pre(md0) + (xo_abbr ? "MO" : "Monthly Open"), false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
-    if m_ok and xo_show
-        string xo_nm = xo_abbr ? "PMO" : "Previous Monthly Open"
-        array<float> xo_p = array.from(mo1, mo2, mo3, mo4, mo5, mo6)
-        array<int>   xo_d = array.from(md1, md2, md3, md4, md5, md6)
-        for k = 0 to xo_keep - 1
-            add(true, xo_p.get(k), na, xo_x.get(k + 1), hm_pre(xo_d.get(k)) + xo_nm, false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
-    if m_ok and xc_show
-        string xc_nm = xc_abbr ? "PMC" : "Previous Monthly Close"
-        array<float> xc_p = array.from(mc1, mc2, mc3, mc4, mc5, mc6)
-        array<int>   xc_d = array.from(md1, md2, md3, md4, md5, md6)
-        for k = 0 to xc_keep - 1
-            float p = last_px ? nz(xc_lt.get(k), xc_p.get(k)) : xc_p.get(k)
-            add(true, p, na, xc_x.get(k), hm_pre(xc_d.get(k)) + xc_nm, false, xc_lcol, xc_lsty, xc_lw, xc_tcol, xc_tsz, "Middle", xc_tb)
-    add(xw_show and (not w_low or (m_ok and xw_on_m)), cw_o, na, w_low ? bar_at(hw_cur, false) : xw_x, xw_abbr ? "WO" : "Weekly Open", false, xw_lcol, xw_lsty, xw_lw, xw_tcol, xw_tsz, "Middle", xw_tb)
-    add(xp_show and d_ok, last_px ? nz(xp_lt, day_c1) : day_c1, na, xp_x, xp_abbr ? "PDC" : "Previous Day Close", false, xp_lcol, xp_lsty, xp_lw, xp_tcol, xp_tsz, "Middle", xp_tb)
-    add(xd_show and d_ok, day_o, na, xd_x, xd_abbr ? "DO" : "Daily Open", false, xd_lcol, xd_lsty, xd_lw, xd_tcol, xd_tsz, "Middle", xd_tb)
-    add(yr_on, yr_p, yr_t, yr_x, yr_abbr ? "TYO" : "True Yearly Open", yr_date, yr_lcol, yr_lsty, yr_lw, yr_tcol, yr_tsz, yr_tpos, yr_tb)
-    add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
-    add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
-    add(dy_on, dy_p, dy_t, dy_x, (dy_abbr ? "TDO" : "True Day Open") + (dy_mid ? " / Midnight Open" : ""), dy_date, dy_lcol, dy_lsty, dy_lw, dy_tcol, dy_tsz, dy_tpos, dy_tb)
-    add(as_on, as_p, as_t, as_x, as_abbr ? "TSO - Asia" : "True Session Open - Asia", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
-    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TSO - London" : "True Session Open - London", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
-    add(am_on, am_p, am_t, am_x, am_abbr ? "TSO - NY AM" : "True Session Open - NY AM", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
-    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TSO - NY PM" : "True Session Open - NY PM", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
-
-    int n = marks.size()
+// Latest candle of that day at or before t; with a price, the latest that traded it
+gp_day_bar(int t, float p) =>
+    int x = t
+    int n = gp_ot.size()
     if n > 0
-        float view = nz(vis_hi - vis_lo)
-        float gap  = math.max(view * lbl_gap / 100, syminfo.mintick / 2)
+        for i = n - 1 to 0
+            if gp_ot.get(i) <= t and (na(p) or (gp_ol.get(i) - tol <= p and p <= gp_oh.get(i) + tol))
+                x := gp_ot.get(i)
+                break
+    x
 
-        // Highest price first; equal prices keep the order added above
-        array<int> ord = array.new<int>()
-        for i = 0 to n - 1
-            int k = 0
-            while k < ord.size() and marks.get(ord.get(math.min(k, ord.size() - 1))).price >= marks.get(i).price
-                k += 1
-            ord.insert(k, i)
+gp_settle(int t) =>
+    array<int>   d = array.from(dt1, dt2, dt3, dt4, dt5, dt6)
+    array<float> c = array.from(day_c1, day_c2, day_c3, day_c4, day_c5, day_c6)
+    float r = na
+    for i = 0 to 5
+        if d.get(i) <= t
+            r := c.get(i)
+            break
+    r
 
-        // Label heights: push each label down to clear the one above, then shift
-        // every touching group so it is centred on its own prices
-        array<float> ys = array.new<float>()
-        for i in ord
-            ys.push(marks.get(i).price)
-        int seen = 0
-        for y in ys
-            if y >= vis_lo and y <= vis_hi
-                seen += 1
-        if spread_on and n > 1 and not (crowd_off and seen * gap > view)
-            array<float> mid  = array.new<float>()   // centre of each group
-            array<int>   cnt  = array.new<int>()     // labels in each group
-            for y in ys
-                mid.push(y)
-                cnt.push(1)
-                bool again = mid.size() > 1
-                while again
-                    int   m  = mid.size()
-                    float c1 = mid.get(m - 2)
-                    float c2 = mid.get(m - 1)
-                    int   n1 = cnt.get(m - 2)
-                    int   n2 = cnt.get(m - 1)
-                    if c1 - c2 < (n1 + n2) * gap / 2
-                        mid.pop()
-                        cnt.pop()
-                        mid.set(m - 2, (c1 * n1 + c2 * n2) / (n1 + n2))
-                        cnt.set(m - 2, n1 + n2)
-                        again := m > 2
-                    else
-                        again := false
-            int j = 0
-            for g = 0 to mid.size() - 1
-                int size = cnt.get(g)
-                for r = 0 to size - 1
-                    float y = mid.get(g) + ((size - 1) / 2.0 - r) * gap
-                    if max_move == 0 or math.abs(y - ys.get(j)) <= max_move * gap
-                        ys.set(j, y)
-                    j += 1
+gp_take(GpSet s, int t, float op, float last, int pt, bool rth, bool settle) =>
+    s.seen := t
+    float st = settle ? gp_settle(pt) : na
+    bool  mv = not na(st) and st != last
+    float pc = mv ? st : last
+    if pc != op
+        s.g.push(GpGap.new(pc, op, t, rth ? gp_day_bar(pt, mv ? pc : na) : time <= pt ? time : nz(gp_eve_x, pt), time > t and time_close[1] > t ? time[1] : barstate.isfirst ? t : time))
+        if s.g.size() > 6
+            s.g.shift()
 
-        // Up to the current bar lines are placed by time, so a level can start any
-        // distance back. Past it they are placed by bar count.
-        int x_lbl = bar_index + lbl_off
-        int x_ldr = bar_index + math.max(lbl_off - 3, 0)
-        for j = 0 to n - 1
-            Mark  m     = marks.get(ord.get(j))
-            float y     = ys.get(j)
-            bool  moved = math.abs(y - m.price) > gap / 100
-            if m.x < time
-                lns.push(line.new(m.x, m.price, time, m.price, xloc=xloc.bar_time, color=m.lcol, style=f_style(m.lsty), width=m.lw))
-            lns.push(line.new(bar_index, m.price, moved ? x_ldr : x_lbl, m.price, color=m.lcol, style=f_style(m.lsty), width=m.lw))
-            if moved
-                lns.push(line.new(x_ldr, m.price, x_lbl, y, color=m.lcol, style=f_style(m.lsty), width=m.lw))
-            lbs.push(label.new(x_lbl, y, m.txt, style=f_place(m.tpos), color=color.new(color.white, 100), textcolor=m.tcol,
-                               size=f_size(m.tsz), textalign=text.align_left, text_formatting=m.bold ? text.format_bold : text.format_none))
+// Takes over gaps the chart hasn't seen yet and notes the candles their lines start on
+gp_sync(GpSet s, array<float> bf, bool rth, bool settle) =>
+    int n = na(bf) ? 0 : bf.size() / 4
+    if n > 0
+        if int(bf.get(n * 4 - 4)) > s.seen
+            for i = 0 to n - 1
+                int t = int(bf.get(i * 4))
+                if t > s.seen and not (rth and gp_ymd(t, TZ) == gp_ymd(s.seen, TZ))
+                    gp_take(s, t, bf.get(i * 4 + 1), bf.get(i * 4 + 2), int(bf.get(i * 4 + 3)), rth, settle)
+
+var GpSet gp_nw = GpSet.new(g=array.new<GpGap>())
+var GpSet gp_nd = GpSet.new(g=array.new<GpGap>())
+var GpSet gp_rt = GpSet.new(g=array.new<GpGap>())
+if cs < 86400
+    gp_sync(gp_nw, gp_nw_bf, false, false)
+    gp_sync(gp_nd, gp_nd_bf, false, false)
+    if not gp_lo and gp_it.size() > 0
+        for i = 0 to gp_it.size() - 1
+            int t = gp_it.get(i)
+            if gp_step(gp_k, t, gp_ic.get(i), gp_id.get(i), timeframe.in_seconds(gp_tf))
+                gp_take(gp_rt, t, gp_io.get(i), gp_k.pc, gp_k.pc_t, true, gp_RT_SETTLE)
+    gp_sync(gp_rt, gp_rt_bf, true, gp_RT_SETTLE)
+    // Above 30 minutes, Bar Replay gives the 30-minute scan a new bar late. A bar that opens
+    // at 18:00 after the 17:00 halt holds both prices itself.
+    if cs > 1800 and last_bar_time - time < 60 * DAY_MS and hour(time, TZ) == 18 and time - time_close[1] >= 3600000
+        int d = dayofweek(time, TZ)
+        GpSet s = d == dayofweek.sunday ? gp_nw : gp_nd
+        if d <= dayofweek.thursday and time > s.seen
+            gp_take(s, time, open, close[1], time_close[1] - 1, false, false)
+    if hour(time, TZ) < 17
+        gp_eve_x := time
 
 // ===========================================================================
 // SESSIONS - a box, midpoint, high and low for each session (1 hour and lower)
@@ -1304,3 +1482,295 @@ if ss_tf
     ss_run(ss_nyam_a, ss_show_nyam, ss_nyam_col, ss_min(ss_nyam_s_in), ss_min(ss_nyam_e_in), ss_nyam_lbl, ss_nyam_h_tag, ss_nyam_l_tag, ss_sl_show_nyam, ss_nyam_sl_pos, ss_nyam_sl_col)
     ss_run(ss_lunch_a, ss_show_lunch, ss_lunch_col, ss_min(ss_lunch_s_in), ss_min(ss_lunch_e_in), ss_lunch_lbl, ss_lunch_h_tag, ss_lunch_l_tag, ss_sl_show_lunch, ss_lunch_sl_pos, ss_lunch_sl_col)
     ss_run(ss_nypm_a, ss_show_nypm, ss_nypm_col, ss_min(ss_nypm_s_in), ss_min(ss_nypm_e_in), ss_nypm_lbl, ss_nypm_h_tag, ss_nypm_l_tag, ss_sl_show_nypm, ss_nypm_sl_pos, ss_nypm_sl_col)
+
+// A script can have 500 lines. When need more are about to be drawn than fit, the oldest
+// session days are removed first, so Key Levels and gaps stay complete.
+ss_lines(SsBox s) => (na(s.md) ? 0 : 1) + (na(s.hl) ? 0 : 1) + (na(s.ll) ? 0 : 1)
+ss_pick(int i) => i == 1 ? ss_asia_a : i == 2 ? ss_lon_a : i == 3 ? ss_nyam_a : i == 4 ? ss_lunch_a : ss_nypm_a
+ss_room(int need) =>
+    int used = need
+    for a = 1 to 5
+        for s in ss_pick(a)
+            used += ss_lines(s)
+    while used > 490
+        int old = 0
+        int lt  = na
+        for a = 1 to 5
+            array<SsBox> b = ss_pick(a)
+            if b.size() > 1
+                if na(lt) or b.first().lt < lt
+                    old := a
+                    lt  := b.first().lt
+        if old == 0
+            break
+        SsBox s = ss_pick(old).shift()
+        used -= ss_lines(s)
+        ss_drop(s)
+
+// ===========================================================================
+// DRAWING
+// ===========================================================================
+type Mark
+    float  price
+    int    x
+    string txt
+    color  lcol
+    string lsty
+    int    lw
+    color  tcol
+    string tsz
+    string tpos
+    bool   bold
+
+f_style(string s) =>
+    switch s
+        "Dashed" => line.style_dashed
+        "Dotted" => line.style_dotted
+        =>          line.style_solid
+
+f_size(string s) =>
+    switch s
+        "Tiny"   => size.tiny
+        "Normal" => size.normal
+        "Large"  => size.large
+        =>          size.small
+
+f_place(string s) =>
+    switch s
+        "Top"    => label.style_label_lower_left
+        "Bottom" => label.style_label_upper_left
+        =>          label.style_label_left
+
+// A drawing colored straight from an input uses a palette slot that can keep the old
+// color after a change. A rebuilt color travels with the drawing.
+live(color c) => color.new(c, color.t(c))
+
+// Price as TradingView shows it, including CBOT's fractions: ZB 106'03, ZN 105'12'5,
+// corn 464'2
+fmt_px(float p) =>
+    int ps = syminfo.pricescale
+    if not array.from(4, 8, 16, 32, 64, 128, 256).includes(ps)
+        str.tostring(p, format.mintick)
+    else
+        float a = math.abs(p) + 1e-9
+        int   w = int(a)
+        float n = (a - w) * math.min(ps, 32)
+        string s = str.tostring(int(ps <= 32 ? math.round(n) : n), ps >= 16 ? "00" : "0")
+        (p < 0 ? "-" : "") + str.tostring(w) + "'" + s + (ps > 32 ? "'" + str.tostring(int((n - int(n)) * 10 + 1e-6)) : "")
+
+var array<line>  lns   = array.new<line>()
+var array<label> lbs   = array.new<label>()
+var array<Mark>  marks = array.new<Mark>()
+var array<Mark>  bare  = array.new<Mark>()   // gap lines without a label
+
+add(bool on, float p, int t, int x, string name, bool dated, color lcol, string lsty, int lw, color tcol, string tsz, string tpos, bool bold, int ses = -1) =>
+    bool hidden = ses >= 0 and ses_mode == "Current session only" and ses != ses_now
+    if on and not na(p) and not hidden
+        string txt = name + (dated ? " " + str.format_time(t, "MM/dd", TZ) : "") + (show_px ? " (" + fmt_px(p) + ")" : "")
+        marks.push(Mark.new(p, x, txt, live(lcol), lsty, lw, live(tcol), tsz, tpos, bold))
+
+// A set of highs and lows. Untaken (or kept) ones join the label column; with Stop at
+// take, a taken one is drawn here in full, with its label at the middle of the line.
+add_levels(array<Level> a, string take, bool abbr, color hc, string hs, int hwd, color htc, string hsz, bool hb, color lc, string lst, int lw, color ltc, string lsz, bool lb) =>
+    for v in a
+        bool taken = not na(v.take)
+        if not (taken and take == "Remove")
+            string nm   = abbr ? v.name : str.substring(v.name, 0, str.length(v.name) - 1) + (v.hi ? "High" : "Low")
+            string txt  = nm + (show_px ? " (" + fmt_px(v.price) + ")" : "")
+            color  lcol = live(v.hi ? hc : lc)
+            color  tcol = live(v.hi ? htc : ltc)
+            string lsty = v.hi ? hs : lst
+            int    wid  = v.hi ? hwd : lw
+            string tsz  = v.hi ? hsz : lsz
+            bool   bold = v.hi ? hb : lb
+            if taken and take == "Stop at take"
+                lns.push(line.new(v.x, v.price, v.take, v.price, xloc=xloc.bar_time, color=lcol, style=f_style(lsty), width=wid))
+                lbs.push(label.new(int(math.avg(v.x, v.take)), v.price, txt, xloc=xloc.bar_time, style=v.hi ? label.style_label_down : label.style_label_up,
+                                   color=color.new(color.white, 100), textcolor=tcol, size=f_size(tsz), text_formatting=bold ? text.format_bold : text.format_none))
+            else
+                marks.push(Mark.new(v.price, v.x, txt, lcol, lsty, wid, tcol, tsz, "Middle", bold))
+
+type GpCfg
+    string name
+    bool   on
+    int    keep
+    bool   date
+    color  lcol
+    string lsty
+    int    lw
+    color  tcol
+    string tsz
+    string tpos
+    bool   bold   // bold High/Low labels
+    bool   mid
+    string msty
+    int    mw
+    bool   mbold  // bold 50% label
+    bool   mlbl   // show the 50% label
+    bool   qtr
+    string qsty
+    int    qw
+    bool   qbold  // bold 25%/75% labels
+    bool   qlbl   // show the 25%/75% labels
+var GpCfg gp_nwc = GpCfg.new("NWOG", gp_nwc_on, 1,        gp_nwc_date, live(gp_nwc_lcol), gp_nwc_lsty, gp_nwc_lw, live(gp_nwc_tcol), gp_nwc_tsz, gp_nwc_tpos, gp_nwc_bold, gp_nwc_mid, gp_nwc_msty, gp_nwc_mw, gp_nwc_mbold, gp_nwc_mlbl, gp_nwc_qtr, gp_nwc_qsty, gp_nwc_qw, gp_nwc_qbold, gp_nwc_qlbl)
+var GpCfg gp_nwp = GpCfg.new("NWOG", gp_nwp_on, gp_nwp_keep, gp_nwp_date, live(gp_nwp_lcol), gp_nwp_lsty, gp_nwp_lw, live(gp_nwp_tcol), gp_nwp_tsz, gp_nwp_tpos, gp_nwp_bold, gp_nwp_mid, gp_nwp_msty, gp_nwp_mw, gp_nwp_mbold, gp_nwp_mlbl, gp_nwp_qtr, gp_nwp_qsty, gp_nwp_qw, gp_nwp_qbold, gp_nwp_qlbl)
+var GpCfg gp_ndc = GpCfg.new("NDOG", gp_ndc_on, 1,        gp_ndc_date, live(gp_ndc_lcol), gp_ndc_lsty, gp_ndc_lw, live(gp_ndc_tcol), gp_ndc_tsz, gp_ndc_tpos, gp_ndc_bold, gp_ndc_mid, gp_ndc_msty, gp_ndc_mw, gp_ndc_mbold, gp_ndc_mlbl, gp_ndc_qtr, gp_ndc_qsty, gp_ndc_qw, gp_ndc_qbold, gp_ndc_qlbl)
+var GpCfg gp_ndp = GpCfg.new("NDOG", gp_ndp_on, gp_ndp_keep, gp_ndp_date, live(gp_ndp_lcol), gp_ndp_lsty, gp_ndp_lw, live(gp_ndp_tcol), gp_ndp_tsz, gp_ndp_tpos, gp_ndp_bold, gp_ndp_mid, gp_ndp_msty, gp_ndp_mw, gp_ndp_mbold, gp_ndp_mlbl, gp_ndp_qtr, gp_ndp_qsty, gp_ndp_qw, gp_ndp_qbold, gp_ndp_qlbl)
+var GpCfg gp_rtc = GpCfg.new("RTH",  gp_rtc_on, 1,        gp_rtc_date, live(gp_rtc_lcol), gp_rtc_lsty, gp_rtc_lw, live(gp_rtc_tcol), gp_rtc_tsz, gp_rtc_tpos, gp_rtc_bold, gp_rtc_mid, gp_rtc_msty, gp_rtc_mw, gp_rtc_mbold, gp_rtc_mlbl, gp_rtc_qtr, gp_rtc_qsty, gp_rtc_qw, gp_rtc_qbold, gp_rtc_qlbl)
+var GpCfg gp_rtp = GpCfg.new("RTH",  gp_rtp_on, gp_rtp_keep, gp_rtp_date, live(gp_rtp_lcol), gp_rtp_lsty, gp_rtp_lw, live(gp_rtp_tcol), gp_rtp_tsz, gp_rtp_tpos, gp_rtp_bold, gp_rtp_mid, gp_rtp_msty, gp_rtp_mw, gp_rtp_mbold, gp_rtp_mlbl, gp_rtp_qtr, gp_rtp_qsty, gp_rtp_qw, gp_rtp_qbold, gp_rtp_qlbl)
+
+// One gap line. Without a label it takes no place in the label column.
+gp_line(GpCfg c, float p, int x, string sty, int w, string txt, bool bold) =>
+    if txt != ""
+        marks.push(Mark.new(p, x, txt + (show_px ? " (" + fmt_px(p) + ")" : ""), c.lcol, sty, w, c.tcol, c.tsz, c.tpos, bold))
+    else
+        bare.push(Mark.new(p, x, "", c.lcol, sty, w, c.tcol, c.tsz, c.tpos, false))
+
+// High and low from where each price was set, the rest from the open toward the prior close
+gp_draw(GpSet s, GpCfg cur, GpCfg prv) =>
+    int n = s.g.size()
+    if n > 0
+        for i = 0 to n - 1
+            GpGap g = s.g.get(i)
+            int   age = n - 1 - i
+            GpCfg c = age == 0 ? cur : prv
+            if c.on and age <= c.keep
+                string dt = c.date ? " " + str.format_time(g.op_t, "MM/dd", TZ) : ""
+                bool   dn = g.pc >= g.op
+                gp_line(c, math.max(g.pc, g.op), dn ? g.pc_x : g.op_x, c.lsty, c.lw, c.name + " High" + dt, c.bold)
+                gp_line(c, math.min(g.pc, g.op), dn ? g.op_x : g.pc_x, c.lsty, c.lw, c.name + " Low" + dt, c.bold)
+                float sp = g.pc - g.op
+                if c.qtr
+                    gp_line(c, g.op + sp * 0.25, g.op_x, c.qsty, c.qw, c.qlbl ? c.name + " 25%" + dt : "", c.qbold)
+                    gp_line(c, g.op + sp * 0.75, g.op_x, c.qsty, c.qw, c.qlbl ? c.name + " 75%" + dt : "", c.qbold)
+                if c.mid
+                    gp_line(c, g.op + sp * 0.5, g.op_x, c.msty, c.mw, c.mlbl ? c.name + " 50%" + dt : "", c.mbold)
+
+// Visible price range, for the label spacing
+var float vis_hi = na
+var float vis_lo = na
+if time >= chart.left_visible_bar_time and time <= chart.right_visible_bar_time
+    vis_hi := na(vis_hi) ? high : math.max(vis_hi, high)
+    vis_lo := na(vis_lo) ? low : math.min(vis_lo, low)
+
+if barstate.islast
+    while lns.size() > 0
+        lns.pop().delete()
+    while lbs.size() > 0
+        lbs.pop().delete()
+    marks.clear()
+    bare.clear()
+    add_levels(hm_lv, hm_take, hm_abbr, hmh_lcol, hmh_lsty, hmh_lw, hmh_tcol, hmh_tsz, hmh_tb, hml_lcol, hml_lsty, hml_lw, hml_tcol, hml_tsz, hml_tb)
+    add_levels(hw_lv, hw_take, hw_abbr, hwh_lcol, hwh_lsty, hwh_lw, hwh_tcol, hwh_tsz, hwh_tb, hwl_lcol, hwl_lsty, hwl_lw, hwl_tcol, hwl_tsz, hwl_tb)
+    add_levels(hd_lv, hd_take, hd_abbr, hdh_lcol, hdh_lsty, hdh_lw, hdh_tcol, hdh_tsz, hdh_tb, hdl_lcol, hdl_lsty, hdl_lw, hdl_tcol, hdl_tsz, hdl_tb)
+    if pr_vis and not na(pre.hi)
+        string pr_nm = pr_abbr ? "PMKT-" : "Premarket "
+        array<Level> pr_lv = array.from(Level.new(3, true, pre.hi, pre.hi_x, na, pre.hi_tk, pr_nm + "H"), Level.new(3, false, pre.lo, pre.lo_x, na, pre.lo_tk, pr_nm + "L"))
+        add_levels(pr_lv, pr_take, pr_abbr, prh_lcol, prh_lsty, prh_lw, prh_tcol, prh_tsz, prh_tb, prl_lcol, prl_lsty, prl_lw, prl_tcol, prl_tsz, prl_tb)
+    add(m_ok and xo_cur, mo0, na, xo_x.get(0), hm_pre(md0) + (xo_abbr ? "MO" : "Monthly Open"), false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
+    if m_ok and xo_show
+        string xo_nm = xo_abbr ? "PMO" : "Previous Monthly Open"
+        array<float> xo_p = array.from(mo1, mo2, mo3, mo4, mo5, mo6)
+        array<int>   xo_d = array.from(md1, md2, md3, md4, md5, md6)
+        for k = 0 to xo_keep - 1
+            add(true, xo_p.get(k), na, xo_x.get(k + 1), hm_pre(xo_d.get(k)) + xo_nm, false, xo_lcol, xo_lsty, xo_lw, xo_tcol, xo_tsz, "Middle", xo_tb)
+    if m_ok and xc_show
+        string xc_nm = xc_abbr ? "PMC" : "Previous Monthly Close"
+        array<float> xc_p = array.from(mc1, mc2, mc3, mc4, mc5, mc6)
+        array<int>   xc_d = array.from(md1, md2, md3, md4, md5, md6)
+        for k = 0 to xc_keep - 1
+            float p = last_px ? nz(xc_lt.get(k), xc_p.get(k)) : xc_p.get(k)
+            add(true, p, na, xc_x.get(k), hm_pre(xc_d.get(k)) + xc_nm, false, xc_lcol, xc_lsty, xc_lw, xc_tcol, xc_tsz, "Middle", xc_tb)
+    add(xw_show and (not w_low or (m_ok and xw_on_m)), cw_o, na, w_low ? bar_at(hw_cur, false) : xw_x, xw_abbr ? "WO" : "Weekly Open", false, xw_lcol, xw_lsty, xw_lw, xw_tcol, xw_tsz, "Middle", xw_tb)
+    add(xp_show and d_ok, last_px ? nz(xp_lt, day_c1) : day_c1, na, xp_x, xp_abbr ? "PDC" : "Previous Day Close", false, xp_lcol, xp_lsty, xp_lw, xp_tcol, xp_tsz, "Middle", xp_tb)
+    add(xd_show and d_ok, day_o, na, xd_x, xd_abbr ? "DO" : "Daily Open", false, xd_lcol, xd_lsty, xd_lw, xd_tcol, xd_tsz, "Middle", xd_tb)
+    add(yr_on, yr_p, yr_t, yr_x, yr_abbr ? "TYO" : "True Yearly Open", yr_date, yr_lcol, yr_lsty, yr_lw, yr_tcol, yr_tsz, yr_tpos, yr_tb)
+    add(mo_on, mo_p, mo_t, mo_x, mo_abbr ? "TMO" : "True Monthly Open", mo_date, mo_lcol, mo_lsty, mo_lw, mo_tcol, mo_tsz, mo_tpos, mo_tb)
+    add(wk_on, wk_p, wk_t, wk_x, wk_abbr ? "TWO" : "True Weekly Open", wk_date, wk_lcol, wk_lsty, wk_lw, wk_tcol, wk_tsz, wk_tpos, wk_tb)
+    add(dy_on, dy_p, dy_t, dy_x, (dy_abbr ? "TDO" : "True Day Open") + (dy_mid ? " / Midnight Open" : ""), dy_date, dy_lcol, dy_lsty, dy_lw, dy_tcol, dy_tsz, dy_tpos, dy_tb)
+    add(as_on, as_p, as_t, as_x, as_abbr ? "TSO - Asia" : "True Session Open - Asia", as_date, as_lcol, as_lsty, as_lw, as_tcol, as_tsz, as_tpos, as_tb, 0)
+    add(ln_on, ln_p, ln_t, ln_x, ln_abbr ? "TSO - London" : "True Session Open - London", ln_date, ln_lcol, ln_lsty, ln_lw, ln_tcol, ln_tsz, ln_tpos, ln_tb, 1)
+    add(am_on, am_p, am_t, am_x, am_abbr ? "TSO - NY AM" : "True Session Open - NY AM", am_date, am_lcol, am_lsty, am_lw, am_tcol, am_tsz, am_tpos, am_tb, 2)
+    add(pm_on, pm_p, pm_t, pm_x, pm_abbr ? "TSO - NY PM" : "True Session Open - NY PM", pm_date, pm_lcol, pm_lsty, pm_lw, pm_tcol, pm_tsz, pm_tpos, pm_tb, 3)
+    if cs < 86400
+        gp_draw(gp_nw, gp_nwc, gp_nwp)
+        gp_draw(gp_nd, gp_ndc, gp_ndp)
+        gp_draw(gp_rt, gp_rtc, gp_rtp)
+
+    int n = marks.size()
+    if n > 0
+        float view = nz(vis_hi - vis_lo)
+        float gap  = math.max(view * lbl_gap / 100, syminfo.mintick / 2)
+
+        // Highest price first; equal prices keep the order added above
+        array<int> ord = array.new<int>()
+        for i = 0 to n - 1
+            int k = 0
+            while k < ord.size() and marks.get(ord.get(math.min(k, ord.size() - 1))).price >= marks.get(i).price
+                k += 1
+            ord.insert(k, i)
+
+        // Label heights: push each label down to clear the one above, then shift
+        // every touching group so it is centred on its own prices
+        array<float> ys = array.new<float>()
+        for i in ord
+            ys.push(marks.get(i).price)
+        int seen = 0
+        for y in ys
+            if y >= vis_lo and y <= vis_hi
+                seen += 1
+        if spread_on and n > 1 and not (crowd_off and seen * gap > view)
+            array<float> mid  = array.new<float>()   // centre of each group
+            array<int>   cnt  = array.new<int>()     // labels in each group
+            for y in ys
+                mid.push(y)
+                cnt.push(1)
+                bool again = mid.size() > 1
+                while again
+                    int   m  = mid.size()
+                    float c1 = mid.get(m - 2)
+                    float c2 = mid.get(m - 1)
+                    int   n1 = cnt.get(m - 2)
+                    int   n2 = cnt.get(m - 1)
+                    if c1 - c2 < (n1 + n2) * gap / 2
+                        mid.pop()
+                        cnt.pop()
+                        mid.set(m - 2, (c1 * n1 + c2 * n2) / (n1 + n2))
+                        cnt.set(m - 2, n1 + n2)
+                        again := m > 2
+                    else
+                        again := false
+            int j = 0
+            for g = 0 to mid.size() - 1
+                int size = cnt.get(g)
+                for r = 0 to size - 1
+                    float y = mid.get(g) + ((size - 1) / 2.0 - r) * gap
+                    if max_move == 0 or math.abs(y - ys.get(j)) <= max_move * gap
+                        ys.set(j, y)
+                    j += 1
+
+        // Up to the current bar lines are placed by time, so a level can start any
+        // distance back. Past it they are placed by bar count.
+        int x_lbl = bar_index + lbl_off
+        int x_ldr = bar_index + math.max(lbl_off - 3, 0)
+        int need  = lns.size() + bare.size() * 2
+        for j = 0 to n - 1
+            need += math.abs(ys.get(j) - marks.get(ord.get(j)).price) > gap / 100 ? 3 : 2
+        ss_room(need)
+        for j = 0 to n - 1
+            Mark  m     = marks.get(ord.get(j))
+            float y     = ys.get(j)
+            bool  moved = math.abs(y - m.price) > gap / 100
+            if m.x < time
+                lns.push(line.new(m.x, m.price, time, m.price, xloc=xloc.bar_time, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lns.push(line.new(bar_index, m.price, moved ? x_ldr : x_lbl, m.price, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            if moved
+                lns.push(line.new(x_ldr, m.price, x_lbl, y, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+            lbs.push(label.new(x_lbl, y, m.txt, style=f_place(m.tpos), color=color.new(color.white, 100), textcolor=m.tcol,
+                               size=f_size(m.tsz), textalign=text.align_left, text_formatting=m.bold ? text.format_bold : text.format_none))
+    else
+        ss_room(lns.size() + bare.size() * 2)
+    for m in bare
+        if m.x < time
+            lns.push(line.new(m.x, m.price, time, m.price, xloc=xloc.bar_time, color=m.lcol, style=f_style(m.lsty), width=m.lw))
+        lns.push(line.new(bar_index, m.price, bar_index + lbl_off, m.price, color=m.lcol, style=f_style(m.lsty), width=m.lw))

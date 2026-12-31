@@ -1,14 +1,16 @@
 # Key Levels
 
-Three separate sets of levels in one indicator:
+Four separate sets of levels in one indicator:
 
 - **Key Levels:** previous monthly, weekly and daily highs and lows, the premarket high
   and low, and monthly, weekly and daily opens and closes.
 - **True Opens:** the eight Quarterly Theory true opens.
 - **Sessions:** the high and low of the Asia, London, NY AM, Lunch and NY PM sessions, with
   optional boxes and midpoints.
+- **Gaps:** weekly (NWOG), daily (NDOG) and regular session (RTH) opening gaps, with their
+  50% and quarter levels.
 
-Key Levels and True Opens labels are spaced together. Session labels are not, so they can
+Key Levels, True Opens and gap labels are spaced together. Session labels are not, so they can
 overlap the others.
 
 Built for live trading and Bar Replay. All times are New York; Sessions has its own
@@ -167,11 +169,49 @@ Shown on 1-hour and lower charts.
 - **Show Previous Sessions** keeps up to 20 previous trading days.
 - **In Bar Replay** a session's box and midpoint can take a second or two to catch up after a step.
 
+## Gaps
+
+Shown on intraday charts. Each type shows the current gap and up to 5 previous ones.
+
+| Gap | From | To | Opens on |
+|---|---|---|---|
+| NWOG | The last trade before 17:00 on Friday | Sunday's 18:00 open | Sunday |
+| NDOG | The last trade before 17:00 | The 18:00 open | Monday to Thursday |
+| RTH | The regular session's close | The next regular session's open | Monday to Friday |
+
+- **Levels:** high, low, 50%, and 25% / 75% (Quarters). The percentages run from the open
+  toward the prior close, so 25% means the gap is a quarter filled.
+- **Where lines start:** the high and low on the candle that set each price, the rest on the
+  candle that opened the gap.
+- **No gap:** when the open equals the prior close, nothing is drawn.
+- **Holidays** without a regular session are skipped, so the next RTH gap runs from the last
+  real session's close.
+- **Bar Replay on charts above 15 minutes:** a new RTH gap uses the session's true open for
+  about the last 60 days (5 days for Silver). Further back, it can show the chart candle's
+  own open at first.
+
+RTH hours follow **Market** (New York time). Auto picks it from the chart's symbol:
+
+| Market | Hours | Close Price on Auto |
+|---|---|---|
+| Equity Index, and anything not listed | 09:30-16:15 | Last Trade |
+| Treasuries | 08:20-15:00 | Settlement |
+| Crude Oil, Natural Gas | 09:00-14:30 | Settlement |
+| Gold | 08:20-13:30 | Settlement |
+| Silver | 08:25-13:25 | Settlement |
+| Copper | 08:10-13:00 | Settlement |
+| Custom | Custom Hours | Last Trade |
+
+## Line limit
+
+TradingView allows 500 lines per script. When everything turned on needs more, the oldest
+session days are removed first, so Key Levels, True Opens and gaps stay complete.
+
 ## Settings
 
 | Section | Settings (default) |
 |---|---|
-| General (Key Levels and True Opens) | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). |
+| General (everything except Sessions) | Label Offset (10 bars), Show Price in Label (off), Spread Overlapping Labels (on), Label Spacing (2% of view), Max Label Move (0 = no limit), Skip Spread When Crowded (off). |
 | Previous Monthly High / Low | Show (on), Months (3), High and Low each with line color, type, width and text color, size, Bold (blue `#2962FF` / dark red `#801922`, Solid, 2, Small, Bold), When Taken (Keep), Abbreviate (on) |
 | Previous Weekly High / Low | Same, Dotted; Show on Monthly Chart (on) |
 | Previous Daily High / Low | Same as monthly, width 1; Days (3) |
@@ -182,11 +222,13 @@ Shown on 1-hour and lower charts.
 | Session Times | Each session's switch, color, start and end time, box label, and High and Low tags |
 | Session Box Labels | Show Box Labels (on), Position (Top Left), Color (black), Size (small) |
 | Session High / Low Lines | Show H/L Lines (on), each session's switch, label position (Right) and color, Extend after taken (0 candles), Remove after taken (off), Show Price in Label (on), Show Date in Label (on), Line Style (Solid), Thickness (1), Label Size (small), Labels past line end (on) |
+| NWOG, NDOG, RTH Gap | Current (on) and Previous (NWOG on, NDOG and RTH off), each with line color, type and width, text color, size, placement, Date (on) and Bold (on), Mid Line and Quarters with type, width, Bold and Label. Show Last (NWOG and NDOG 5, RTH 2). Quarters are on for RTH only. RTH also has Market (Auto), Custom Hours and Close Price (Auto) |
 
 ## Changes
 
 | Version | Change |
 |---|---|
+| 2.4.0 | Gaps: NWOG, NDOG and RTH, the current one and up to 5 previous. The oldest session days make room when a chart needs more than 500 lines |
 | 2.3.1 | Sessions defaults: boxes off, taken lines kept, labels past the line end |
 | 2.3.0 | Sessions: high and low lines for five sessions, with optional boxes and midpoints, up to 20 previous days |
 | 2.2.0 | Previous monthly opens and closes (1-6 months), the current month's open, Weekly Open, Previous Day Close and Daily Open, with Close Price (Settlement or Last Trade) |
